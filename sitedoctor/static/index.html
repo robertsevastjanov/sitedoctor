@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiteDoctor</title>
+<style>
+  :root {
+    --ink: #111110; --paper: #f6f5f1; --stone: #8a8780; --line: #d9d6cf; --soft: #ebe9e3;
+    --signal: #e8461c;          /* the one accent: only for things that need attention */
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 var(--sans); }
+  main { max-width: 1040px; margin: 0 auto; padding: 56px 24px 80px; }
+  h1 { font-size: clamp(44px, 9vw, 96px); line-height: .9; letter-spacing: -.045em; margin: 0; font-weight: 700; }
+  .tag { margin: 10px 0 40px; color: var(--stone); font-size: 18px; }
+  form { display: flex; gap: 0; border: 2px solid var(--ink); background: #fff; }
+  label.sr { position: absolute; left: -9999px; }
+  input { flex: 1; min-width: 0; border: 0; padding: 18px 20px; font: 20px var(--mono); background: transparent; color: var(--ink); }
+  input:focus { outline: none; }
+  form:focus-within { box-shadow: 0 0 0 4px var(--soft); }
+  button { border: 0; background: var(--ink); color: var(--paper); font: 600 16px var(--sans); letter-spacing: .08em;
+           padding: 0 28px; cursor: pointer; text-transform: uppercase; }
+  button:hover { background: #2b2a28; }
+  button:focus-visible { outline: 3px solid var(--signal); outline-offset: -6px; }
+  button:disabled { background: var(--stone); cursor: progress; }
+
+  .verdict { min-height: 64px; margin: 40px 0 8px; font-size: clamp(22px, 3.4vw, 34px); letter-spacing: -.02em; line-height: 1.15; }
+  .verdict .sub { display: block; color: var(--stone); font-size: 16px; letter-spacing: 0; margin-top: 8px; }
+
+  /* the journey: a request travelling from a name to a page */
+  .jwrap { position: relative; margin-top: 24px; }
+  .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); position: relative; }
+  .jwrap::before { content: ""; position: absolute; left: 7%; right: 7%; top: 21px; height: 2px; background: var(--line); }
+  .track { position: absolute; left: 7%; top: 21px; height: 2px; width: 0; background: var(--ink);
+                    transition: width .35s ease; max-width: 86%; z-index: 1; }
+  .stop { position: relative; text-align: center; z-index: 2; }
+  .stop button { all: unset; display: block; width: 100%; cursor: pointer; padding: 0 4px 8px; border-radius: 6px; }
+  .stop button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .stop button[disabled] { cursor: default; }
+  .dot { width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; border: 2px solid var(--line); background: var(--paper);
+         display: grid; place-items: center; font: 700 15px var(--mono); color: var(--stone); position: relative; z-index: 1; }
+  .name, .tech, .state { display: block; }
+  .name { font-weight: 600; font-size: 15px; }
+  .tech { font: 12px var(--mono); color: var(--stone); text-transform: uppercase; letter-spacing: .06em; }
+  .state { font: 12px var(--mono); margin-top: 4px; min-height: 16px; }
+  .stop[data-s="run"] .dot { border-color: var(--ink); animation: pulse 1s infinite; }
+  .stop[data-s="ok"] .dot { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .stop[data-s="warn"] .dot { border-color: var(--signal); color: var(--signal); background: #fff; }
+  .stop[data-s="fail"] .dot { background: var(--signal); border-color: var(--signal); color: #fff; }
+  .stop[data-s="skip"] .dot { border-style: dashed; }
+  .stop[data-s="warn"] .state, .stop[data-s="fail"] .state { color: var(--signal); }
+  .stop[aria-expanded-panel="true"] .name { text-decoration: underline; text-underline-offset: 4px; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 8px var(--soft); } }
+
+  .panel { margin-top: 28px; border-top: 2px solid var(--ink); padding-top: 20px; display: none; }
+  .panel.open { display: block; }
+  .panel h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.01em; }
+  .panel .why { color: var(--stone); margin: 0 0 16px; max-width: 70ch; }
+  .finding { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .badge { font: 700 12px var(--mono); letter-spacing: .06em; }
+  .badge.warn, .badge.fail { color: var(--signal); }
+  .finding p { margin: 0; }
+  .finding .plain { color: #4a4844; margin-top: 4px; font-size: 15px; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; font: 13px var(--mono); color: var(--stone); }
+  pre { margin: 8px 0 0; padding: 12px; background: #fff; border: 1px solid var(--line); overflow: auto; font: 12px/1.5 var(--mono); max-height: 320px; }
+  .actions { margin-top: 20px; display: flex; gap: 20px; }
+  .link { all: unset; cursor: pointer; font: 13px var(--mono); border-bottom: 1px solid currentColor; }
+  .link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  footer { margin-top: 64px; color: var(--stone); font-size: 13px; }
+
+  @media (max-width: 760px) {
+    main { padding-top: 32px; }
+    form { flex-direction: column; }
+    button.go { padding: 16px; }
+    .journey { grid-template-columns: 1fr; gap: 4px; }
+    .jwrap::before { left: 21px; right: auto; top: 22px; bottom: 22px; width: 2px; height: auto; }
+    .track { display: none; }
+    .stop { text-align: left; }
+    .stop button { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding: 4px 0; }
+    .dot { grid-row: span 3; margin: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stop[data-s="run"] .dot { animation: none; border-width: 3px; }
+    .track { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>SITEDOCTOR.</h1>
+  <p class="tag">Know what's wrong.</p>
+
+  <form id="f" autocomplete="off">
+    <label class="sr" for="u">Website address</label>
+    <input id="u" name="u" placeholder="yoursite.lv" spellcheck="false" autocapitalize="off" required>
+    <button class="go" id="go" type="submit">Diagnose</button>
+  </form>
+
+  <div class="verdict" id="verdict" aria-live="polite"></div>
+
+  <div class="jwrap">
+    <span class="track" id="track" aria-hidden="true"></span>
+    <ol class="journey" id="journey" aria-label="The path of a request, from name to page"></ol>
+  </div>
+
+  <section class="panel" id="panel" aria-live="polite"></section>
+
+  <footer>Runs on this computer. Only the site you enter is contacted; external links are not followed.</footer>
+</main>
+
+<script>
+const STOPS = [
+  { id: "dns",     name: "Name",        tech: "DNS",     n: "1", checks: ["dns"],
+    why: "The address is turned into the server's numeric address. If this fails, nobody can reach the site." },
+  { id: "tcp",     name: "Connection",  tech: "TCP",     n: "2", checks: ["tcp"],
+    why: "Your computer knocks on the server's door. If nobody answers, the server or its firewall is the problem." },
+  { id: "tls",     name: "Certificate", tech: "TLS",     n: "3", checks: ["tls"],
+    why: "The site proves who it is and the connection is encrypted. Browsers block sites whose certificate fails." },
+  { id: "http",    name: "Server",      tech: "HTTP",    n: "4", checks: ["http"],
+    why: "The server answers the request. Redirects and error codes such as 404 or 500 show up here." },
+  { id: "headers", name: "Protection",  tech: "Headers", n: "5", checks: ["hsts", "csp", "nosniff", "framing", "referrer", "disclosure"],
+    why: "Small instructions the server gives the browser that block common attacks. Missing ones are warnings, not outages." },
+  { id: "links",   name: "Links",       tech: "Page",    n: "6", checks: ["links"],
+    why: "Links, styles, scripts and images on this page that point to the same site. Broken ones look careless to visitors." },
+  { id: "speed",   name: "Speed",       tech: "Latency", n: "7", checks: ["latency"],
+    why: "The full time to fetch the page, measured several times from this computer. The median ignores one-off spikes." },
+];
+const STOP_OF = Object.fromEntries(STOPS.flatMap(s => s.checks.map(c => [c, s.id])));
+const PLAIN = {
+  "dns:fail": "The domain name does not lead anywhere. Check the domain registration and its DNS records.",
+  "tcp:fail": "The server did not accept a connection. It may be down, or a firewall is blocking it.",
+  "tls:fail": "Visitors will see a security warning. Renew or reinstall the certificate.",
+  "tls:warn": "Not broken yet. Renew the certificate before it expires.",
+  "http:fail": "The server answered, but not with the page. Look at the status code and the server logs.",
+  "http:warn": "The site works, but this part should be tightened.",
+  "hsts:fail": "Without it a visitor's first visit can be downgraded to unencrypted HTTP.",
+  "csp:warn": "A Content-Security-Policy limits damage if someone injects a script into the page.",
+  "nosniff:warn": "Stops browsers from guessing file types, which some attacks rely on.",
+  "framing:warn": "Another site could show this page inside a frame and trick users into clicking (clickjacking).",
+  "referrer:warn": "Controls how much of your page address is passed on when visitors follow a link.",
+  "disclosure:warn": "Telling everyone the exact software version helps attackers pick a known weakness.",
+  "links:warn": "Fix or remove these links; search engines and visitors notice them.",
+  "latency:warn": "Slower than one second, or some requests failed.",
+};
+const LABEL = { ok: "OK", info: "INFO", warn: "WARN", fail: "FAIL" };
+const RANK = { ok: 0, info: 0, warn: 1, fail: 2 };
+
+const $ = id => document.getElementById(id);
+const journey = $("journey"), panel = $("panel"), verdict = $("verdict");
+let results = {}, openStop = null, controller = null;
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function drawStops() {
+  journey.querySelectorAll(".stop").forEach(n => n.remove());
+  for (const s of STOPS) {
+    const li = document.createElement("li");
+    li.className = "stop"; li.dataset.id = s.id; li.dataset.s = "idle";
+    li.innerHTML = `<button type="button" disabled aria-controls="panel">
+        <span class="dot" aria-hidden="true">${s.n}</span>
+        <span class="name">${s.name}</span><span class="tech">${s.tech}</span>
+        <span class="state"></span></button>`;
+    li.querySelector("button").addEventListener("click", () => toggle(s.id));
+    journey.appendChild(li);
+  }
+}
+
+function stopState(id) {
+  const list = results[id] || [];
+  if (!list.length) return null;
+  return list.reduce((a, f) => RANK[f.status] > RANK[a] ? f.status : a, "ok");
+}
+
+function paint(id, s) {
+  const li = journey.querySelector(`[data-id="${id}"]`);
+  li.dataset.s = s;
+  const btn = li.querySelector("button"), state = li.querySelector(".state"), dot = li.querySelector(".dot");
+  const n = STOPS.find(x => x.id === id).n;
+  dot.textContent = s === "ok" ? "✓" : s === "warn" ? "!" : s === "fail" ? "×" : n;
+  state.textContent = s === "run" ? "checking…" : s === "skip" ? "not reached" : LABEL[s] || "";
+  btn.disabled = !(results[id] || []).length;
+  btn.setAttribute("aria-label", `${STOPS.find(x => x.id === id).name}: ${state.textContent || "waiting"}`);
+}
+
+function advanceTrack(doneCount) {
+  const pct = Math.min(86, (86 / (STOPS.length - 1)) * Math.max(0, doneCount - 1));
+  $("track").style.width = pct + "%";
+}
+
+function toggle(id) {
+  openStop = openStop === id ? null : id;
+  journey.querySelectorAll(".stop").forEach(li => li.setAttribute("aria-expanded-panel", li.dataset.id === openStop));
+  renderPanel();
+}
+
+function renderPanel() {
+  if (!openStop) { panel.classList.remove("open"); panel.innerHTML = ""; return; }
+  const s = STOPS.find(x => x.id === openStop);
+  const list = [...(results[openStop] || [])].sort((a, b) => RANK[b.status] - RANK[a.status]);  // problems first
+  panel.innerHTML = `<h2>${s.name} <span class="tech">${s.tech}</span></h2><p class="why">${s.why}</p>` +
+    list.map(f => `<div class="finding"><span class="badge ${f.status}">${LABEL[f.status]}</span><div>
+        <p>${esc(f.summary)}</p>${PLAIN[f.check + ":" + f.status] ? `<p class="plain">${PLAIN[f.check + ":" + f.status]}</p>` : ""}
+        ${Object.keys(f.data || {}).length ? `<details><summary>technical evidence</summary><pre>${esc(JSON.stringify(f.data, null, 2))}</pre></details>` : ""}
+      </div></div>`).join("") +
+    `<div class="actions"><button class="link" type="button" id="copy">copy full report (JSON)</button></div>`;
+  panel.classList.add("open");
+  $("copy").addEventListener("click", () => {
+    navigator.clipboard.writeText(JSON.stringify(Object.values(results).flat(), null, 2))
+      .then(() => { $("copy").textContent = "copied"; }, () => { $("copy").textContent = "copy failed"; });
+  });
+}
+
+function summarise(target) {
+  const all = Object.values(results).flat();
+  const fails = all.filter(f => f.status === "fail"), warns = all.filter(f => f.status === "warn");
+  const first = (fails[0] || warns[0]);
+  if (fails.length) {
+    verdict.innerHTML = `${esc(target)} has a problem at <b>${STOPS.find(s => s.id === STOP_OF[first.check]).name}</b>.
+      <span class="sub">${esc(first.summary)}${warns.length ? ` · ${warns.length} more thing(s) to improve` : ""}</span>`;
+    toggle(STOP_OF[first.check]);
+  } else if (warns.length) {
+    verdict.innerHTML = `${esc(target)} works. ${warns.length} thing${warns.length > 1 ? "s" : ""} to improve.
+      <span class="sub">${esc(first.summary)}</span>`;
+    toggle(STOP_OF[first.check]);
+  } else {
+    verdict.innerHTML = `${esc(target)} works. Nothing to fix.<span class="sub">All ${all.length} checks passed.</span>`;
+  }
+}
+
+async function run(target) {
+  if (controller) controller.abort();
+  controller = new AbortController();
+  results = {}; openStop = null; renderPanel(); drawStops(); advanceTrack(0);
+  $("go").disabled = true; verdict.textContent = "Checking…";
+  let current = 0; paint(STOPS[0].id, "run");
+  const seen = new Set();
+  try {
+    const res = await fetch("/api/diagnose?url=" + encodeURIComponent(target),
+                            { headers: { "X-SiteDoctor": "1" }, signal: controller.signal });
+    if (!res.ok) throw new Error(await res.text());
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const f = JSON.parse(line), id = STOP_OF[f.check];
+        if (!id) { verdict.textContent = f.summary; continue; }
+        (results[id] = results[id] || []).push(f);
+        seen.add(id);
+        const idx = STOPS.findIndex(s => s.id === id);
+        for (let i = current; i < idx; i++) if (!seen.has(STOPS[i].id)) paint(STOPS[i].id, "skip");
+        current = idx;
+        paint(id, stopState(id));
+        if (idx + 1 < STOPS.length && !seen.has(STOPS[idx + 1].id)) paint(STOPS[idx + 1].id, "run");
+        advanceTrack(idx + 1);
+      }
+    }
+    STOPS.forEach(s => { if (!seen.has(s.id)) paint(s.id, "skip"); });
+    summarise(target);
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    STOPS.forEach(s => { if (!seen.has(s.id)) paint(s.id, "skip"); });
+    verdict.innerHTML = `Could not run the check.<span class="sub">${esc(e.message)}</span>`;
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+$("f").addEventListener("submit", e => { e.preventDefault(); const t = $("u").value.trim(); if (t) run(t); });
+drawStops();
+const q = new URLSearchParams(location.search).get("url");
+if (q) { $("u").value = q; run(q); } else { $("u").focus(); }
+</script>
+</body>
+</html>

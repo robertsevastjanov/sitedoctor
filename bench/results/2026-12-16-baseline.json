@@ -1,0 +1,164 @@
+{
+ "summary": {
+  "label": "baseline",
+  "date": "2026-12-16",
+  "scenarios": 11,
+  "faults_planted": 15,
+  "faults_detected": 14,
+  "detection_rate": 0.933,
+  "false_alarms": 5,
+  "scenarios_fully_correct": 9,
+  "median_ms": 11
+ },
+ "rows": [
+  {
+   "scenario": "healthy site",
+   "expected": [],
+   "found": [],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 17
+  },
+  {
+   "scenario": "untrusted certificate",
+   "expected": [
+    "http",
+    "tls"
+   ],
+   "found": [
+    "http",
+    "tls"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 47
+  },
+  {
+   "scenario": "certificate expires in 10 days",
+   "expected": [
+    "tls"
+   ],
+   "found": [
+    "tls"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 11
+  },
+  {
+   "scenario": "page not found (404)",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "csp",
+    "framing",
+    "hsts",
+    "http",
+    "nosniff",
+    "referrer"
+   ],
+   "missed": [],
+   "false_alarms": [
+    "csp",
+    "framing",
+    "hsts",
+    "nosniff",
+    "referrer"
+   ],
+   "ms": 6
+  },
+  {
+   "scenario": "redirect loop",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 14
+  },
+  {
+   "scenario": "plain HTTP, no HTTPS redirect",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 4
+  },
+  {
+   "scenario": "server not listening",
+   "expected": [
+    "tcp"
+   ],
+   "found": [
+    "tcp"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 1
+  },
+  {
+   "scenario": "domain does not resolve",
+   "expected": [
+    "dns"
+   ],
+   "found": [
+    "dns"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 10
+  },
+  {
+   "scenario": "no security headers",
+   "expected": [
+    "csp",
+    "framing",
+    "hsts",
+    "nosniff",
+    "referrer"
+   ],
+   "found": [
+    "csp",
+    "framing",
+    "hsts",
+    "nosniff",
+    "referrer"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 12
+  },
+  {
+   "scenario": "stack disclosed in headers",
+   "expected": [
+    "disclosure"
+   ],
+   "found": [
+    "disclosure"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 12
+  },
+  {
+   "scenario": "broken internal links",
+   "expected": [
+    "links"
+   ],
+   "found": [],
+   "missed": [
+    "links"
+   ],
+   "false_alarms": [],
+   "ms": 10
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+# HELP sitedoctor_check_status 0 ok, 1 warning, 2 failure
+# TYPE sitedoctor_check_status gauge
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="dns"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="tcp"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="tls"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="http"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="hsts"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="csp"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="nosniff"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="framing"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="referrer"} 0
+sitedoctor_check_status{target="https://reconcilegarage.netlify.app",check="latency"} 0
+# TYPE sitedoctor_tls_days_left gauge
+sitedoctor_tls_days_left{target="https://reconcilegarage.netlify.app"} 94
+# TYPE sitedoctor_latency_median_ms gauge
+sitedoctor_latency_median_ms{target="https://reconcilegarage.netlify.app"} 336

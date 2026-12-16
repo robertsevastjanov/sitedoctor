@@ -1,0 +1,125 @@
+{
+ "target": "https://reconcilegarage.netlify.app",
+ "checked": "2026-12-15 19:09 UTC",
+ "overall": "ok",
+ "findings": [
+  {
+   "check": "dns",
+   "status": "ok",
+   "summary": "reconcilegarage.netlify.app → 35.157.26.135, 63.176.8.218",
+   "data": {
+    "ipv4": [
+     "35.157.26.135",
+     "63.176.8.218"
+    ],
+    "ipv6": [],
+    "ms": 4
+   }
+  },
+  {
+   "check": "tcp",
+   "status": "ok",
+   "summary": "connected to reconcilegarage.netlify.app:443 in 37 ms",
+   "data": {
+    "ms": 37
+   }
+  },
+  {
+   "check": "tls",
+   "status": "ok",
+   "summary": "TLSv1.3, issuer DigiCert Inc, expires in 94 days",
+   "data": {
+    "version": "TLSv1.3",
+    "cipher": "TLS_AES_128_GCM_SHA256",
+    "days_left": 94,
+    "not_after": "Mar 19 23:59:59 2027 GMT",
+    "issuer": "DigiCert Inc",
+    "names": [
+     "*.netlify.app",
+     "netlify.app"
+    ]
+   }
+  },
+  {
+   "check": "http",
+   "status": "ok",
+   "summary": "200",
+   "data": {
+    "chain": [
+     {
+      "url": "https://reconcilegarage.netlify.app",
+      "status": 200,
+      "location": null
+     }
+    ],
+    "final_url": "https://reconcilegarage.netlify.app",
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "age": "1",
+     "cache-control": "public,max-age=0,must-revalidate",
+     "cache-status": "\"Netlify Edge\"; fwd=miss; fwd-status=200; stored",
+     "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+     "content-type": "text/html; charset=UTF-8",
+     "date": "Tue, 15 Dec 2026 19:09:47 GMT",
+     "etag": "\"05167a961cbd5236bd38ce00918e4cc3-ssl\"",
+     "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+     "referrer-policy": "no-referrer",
+     "server": "Netlify",
+     "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff",
+     "x-frame-options": "DENY",
+     "x-nf-request-id": "01M9XHRR11TB6VDHRB026CNKA0",
+     "transfer-encoding": "chunked"
+    }
+   }
+  },
+  {
+   "check": "hsts",
+   "status": "ok",
+   "summary": "Strict-Transport-Security present",
+   "data": {
+    "value": "max-age=31536000; includeSubDomains; preload"
+   }
+  },
+  {
+   "check": "csp",
+   "status": "ok",
+   "summary": "Content-Security-Policy present",
+   "data": {
+    "value": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+   }
+  },
+  {
+   "check": "nosniff",
+   "status": "ok",
+   "summary": "X-Content-Type-Options: nosniff",
+   "data": {}
+  },
+  {
+   "check": "framing",
+   "status": "ok",
+   "summary": "clickjacking protection present",
+   "data": {}
+  },
+  {
+   "check": "referrer",
+   "status": "ok",
+   "summary": "Referrer-Policy present",
+   "data": {}
+  },
+  {
+   "check": "latency",
+   "status": "ok",
+   "summary": "median 336 ms over 7/7 runs (min 157, max 347)",
+   "data": {
+    "runs": 7,
+    "ok_runs": 7,
+    "median_ms": 336,
+    "min_ms": 157,
+    "max_ms": 347
+   }
+  }
+ ]
+}

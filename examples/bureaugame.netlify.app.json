@@ -1,0 +1,124 @@
+{
+ "target": "https://bureaugame.netlify.app",
+ "checked": "2026-12-15 19:09 UTC",
+ "overall": "warn",
+ "findings": [
+  {
+   "check": "dns",
+   "status": "ok",
+   "summary": "bureaugame.netlify.app → 35.157.26.135, 63.176.8.218",
+   "data": {
+    "ipv4": [
+     "35.157.26.135",
+     "63.176.8.218"
+    ],
+    "ipv6": [],
+    "ms": 3
+   }
+  },
+  {
+   "check": "tcp",
+   "status": "ok",
+   "summary": "connected to bureaugame.netlify.app:443 in 36 ms",
+   "data": {
+    "ms": 36
+   }
+  },
+  {
+   "check": "tls",
+   "status": "ok",
+   "summary": "TLSv1.3, issuer DigiCert Inc, expires in 94 days",
+   "data": {
+    "version": "TLSv1.3",
+    "cipher": "TLS_AES_128_GCM_SHA256",
+    "days_left": 94,
+    "not_after": "Mar 19 23:59:59 2027 GMT",
+    "issuer": "DigiCert Inc",
+    "names": [
+     "*.netlify.app",
+     "netlify.app"
+    ]
+   }
+  },
+  {
+   "check": "http",
+   "status": "ok",
+   "summary": "200",
+   "data": {
+    "chain": [
+     {
+      "url": "https://bureaugame.netlify.app",
+      "status": 200,
+      "location": null
+     }
+    ],
+    "final_url": "https://bureaugame.netlify.app",
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "age": "0",
+     "cache-control": "public,max-age=0,must-revalidate",
+     "cache-status": "\"Netlify Edge\"; fwd=miss; fwd-status=200; stored",
+     "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'",
+     "content-type": "text/html; charset=UTF-8",
+     "date": "Tue, 15 Dec 2026 19:09:49 GMT",
+     "etag": "\"09292c9a0c1a394852dd3d595655dc5c-ssl\"",
+     "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+     "referrer-policy": "strict-origin-when-cross-origin",
+     "server": "Netlify",
+     "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff",
+     "x-nf-request-id": "01M9XHRTMYJ0GBSDM0G36YDA3D",
+     "transfer-encoding": "chunked"
+    }
+   }
+  },
+  {
+   "check": "hsts",
+   "status": "ok",
+   "summary": "Strict-Transport-Security present",
+   "data": {
+    "value": "max-age=31536000; includeSubDomains; preload"
+   }
+  },
+  {
+   "check": "csp",
+   "status": "ok",
+   "summary": "Content-Security-Policy present",
+   "data": {
+    "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+   }
+  },
+  {
+   "check": "nosniff",
+   "status": "ok",
+   "summary": "X-Content-Type-Options: nosniff",
+   "data": {}
+  },
+  {
+   "check": "framing",
+   "status": "warn",
+   "summary": "no X-Frame-Options or CSP frame-ancestors: the page can be framed (clickjacking)",
+   "data": {}
+  },
+  {
+   "check": "referrer",
+   "status": "ok",
+   "summary": "Referrer-Policy present",
+   "data": {}
+  },
+  {
+   "check": "latency",
+   "status": "ok",
+   "summary": "median 296 ms over 7/7 runs (min 120, max 304)",
+   "data": {
+    "runs": 7,
+    "ok_runs": 7,
+    "median_ms": 296,
+    "min_ms": 120,
+    "max_ms": 304
+   }
+  }
+ ]
+}
