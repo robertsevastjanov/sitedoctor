@@ -12,7 +12,10 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 
+from .safety import PUBLIC_ONLY, NetworkPolicy, UnsafeTarget
+
 import os
+import threading
 
 ORDER = {"ok": 0, "info": 0, "warn": 1, "fail": 2}
 
@@ -20,7 +23,7 @@ ORDER = {"ok": 0, "info": 0, "warn": 1, "fail": 2}
 def trust_store() -> str | None:
     """Pick a CA bundle. The python.org macOS build ships without one, which made every site look broken
     (found on the first real run, 2026-12-15). Order: SSL_CERT_FILE, Python's default, certifi, system file."""
-    if os.environ.get("SSL_CERT_FILE"):
+    if os.environ.get("SSL_CERT_FILE") and os.path.exists(os.environ["SSL_CERT_FILE"]):
         return os.environ["SSL_CERT_FILE"]
     paths = ssl.get_default_verify_paths()
     if paths.cafile and os.path.exists(paths.cafile):
@@ -63,11 +66,13 @@ def check_dns(host: str, resolver=socket.getaddrinfo) -> Finding:
     return Finding("dns", "ok", f"{host} → {', '.join(v4 + v6)}", {"ipv4": v4, "ipv6": v6, "ms": _ms(start)})
 
 
-def check_tcp(host: str, port: int, timeout: float = 5) -> Finding:
+def check_tcp(host: str, port: int, timeout: float = 5, policy: NetworkPolicy = PUBLIC_ONLY) -> Finding:
     start = time.perf_counter()
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        with policy.connect(host, port, timeout):
             pass
+    except UnsafeTarget as exc:
+        return Finding("tcp", "fail", f"not contacted: {exc}", {"blocked": True})
     except OSError as exc:
         return Finding("tcp", "fail", f"cannot connect to {host}:{port} ({type(exc).__name__})", {"ms": _ms(start)})
     ms = _ms(start)
@@ -75,14 +80,16 @@ def check_tcp(host: str, port: int, timeout: float = 5) -> Finding:
 
 
 def check_tls(host: str, port: int = 443, timeout: float = 5, context: ssl.SSLContext | None = None,
-              now: float | None = None, warn_days: int = 30) -> Finding:
-    ctx = context or default_context()
+              now: float | None = None, warn_days: int = 30, policy: NetworkPolicy = PUBLIC_ONLY) -> Finding:
     try:
-        with socket.create_connection((host, port), timeout=timeout) as sock:
+        ctx = context or default_context()
+        with policy.connect(host, port, timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
                 cert, version, cipher = tls.getpeercert(), tls.version(), tls.cipher()[0]
     except ssl.SSLCertVerificationError as exc:
         return Finding("tls", "fail", f"certificate not trusted: {exc.verify_message}")
+    except UnsafeTarget as exc:
+        return Finding("tls", "fail", f"not contacted: {exc}", {"blocked": True})
     except (ssl.SSLError, OSError) as exc:
         return Finding("tls", "fail", f"TLS handshake failed ({type(exc).__name__})")
     days_left = int((ssl.cert_time_to_seconds(cert["notAfter"]) - (now or time.time())) // 86400)
@@ -99,36 +106,98 @@ def check_tls(host: str, port: int = 443, timeout: float = 5, context: ssl.SSLCo
     return Finding("tls", "ok", f"{version}, issuer {data['issuer']}, expires in {days_left} days", data)
 
 
-def _request(url: str, timeout: float, context: ssl.SSLContext | None = None) -> tuple[int, dict, bytes]:
+MAX_BODY = 1_000_000  # bytes read from any response; the rest is ignored
+
+
+class _PinnedHTTP(http.client.HTTPConnection):
+    def __init__(self, host, port, policy, timeout):
+        super().__init__(host, port, timeout=timeout)
+        self._policy = policy
+
+    def connect(self):
+        self.sock = self._policy.connect(self.host, self.port, self.timeout)
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    def __init__(self, host, port, policy, timeout, context):
+        super().__init__(host, port, timeout=timeout, context=context)
+        self._policy, self._ctx = policy, context
+
+    def connect(self):
+        sock = self._policy.connect(self.host, self.port, self.timeout)
+        self.sock = self._ctx.wrap_socket(sock, server_hostname=self.host)
+
+
+def _request(url: str, timeout: float, context: ssl.SSLContext | None = None,
+             policy: NetworkPolicy = PUBLIC_ONLY) -> tuple[int, dict, bytes]:
+    """One GET, connected only to addresses the policy approved. `timeout` is a wall-clock limit for the whole
+    request: a server that answers one byte at a time is cut off (security review 2026-12-16 measured 241 s
+    for a single diagnosis without it). Raises OSError / HTTPException on failure."""
     parts = urlsplit(url)
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        raise UnsafeTarget(f"refused address with an invalid port: {url[:200]!r}") from None
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+        raise UnsafeTarget(f"refused address {url[:200]!r} (only plain http/https, no user name)")
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     if parts.scheme == "https":
-        conn = http.client.HTTPSConnection(parts.hostname, parts.port or 443, timeout=timeout,
-                                           context=context or default_context())
+        conn = _PinnedHTTPS(parts.hostname, port, policy, timeout, context or default_context())
     else:
-        conn = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=timeout)
+        conn = _PinnedHTTP(parts.hostname, port, policy, timeout)
+    expired = threading.Event()
+
+    def cut_off():
+        expired.set()
+        if conn.sock is not None:
+            try:
+                conn.sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked read on Linux and macOS
+            except OSError:
+                pass
+
+    timer = threading.Timer(timeout, cut_off)
+    timer.daemon = True
+    timer.start()
     try:
-        conn.request("GET", path, headers={"User-Agent": "SiteDoctor/0.1", "Accept": "*/*"})
+        conn.request("GET", path, headers={"User-Agent": "SiteDoctor/0.2", "Accept": "*/*"})
         resp = conn.getresponse()
-        body = resp.read(1_000_000)
+        body = resp.read(MAX_BODY)
+        if expired.is_set():
+            raise TimeoutError(f"no complete answer within {timeout:g} s")
         return resp.status, {k.lower(): v for k, v in resp.getheaders()}, body
+    except (OSError, http.client.HTTPException):
+        if expired.is_set():
+            raise TimeoutError(f"no complete answer within {timeout:g} s") from None
+        raise
     finally:
+        timer.cancel()
         conn.close()
 
 
+def _redact(headers: dict) -> dict:
+    """Cookies set by the site are not copied into reports (they can be session secrets)."""
+    out = dict(headers)
+    if "set-cookie" in out:
+        out["set-cookie"] = "[hidden by SiteDoctor]"
+    return out
+
+
 def check_http(url: str, max_redirects: int = 5, timeout: float = 10,
-               context: ssl.SSLContext | None = None) -> Finding:
+               context: ssl.SSLContext | None = None, policy: NetworkPolicy = PUBLIC_ONLY) -> Finding:
     chain, current = [], url
     for _ in range(max_redirects + 1):
         try:
-            status, headers, body = _request(current, timeout, context)
+            status, headers, body = _request(current, timeout, context, policy)
+        except UnsafeTarget as exc:
+            where = "redirect blocked" if chain else "not contacted"
+            return Finding("http", "fail", f"{where}: {exc}", {"chain": chain, "blocked": True})
         except (OSError, http.client.HTTPException) as exc:
             return Finding("http", "fail", f"request to {current} failed ({type(exc).__name__})", {"chain": chain})
         chain.append({"url": current, "status": status, "location": headers.get("location")})
         if status in (301, 302, 303, 307, 308) and headers.get("location"):
             current = urljoin(current, headers["location"])
             continue
-        data = {"chain": chain, "final_url": current, "status": status, "headers": headers}
+        data = {"chain": chain, "final_url": current, "status": status, "headers": _redact(headers)}
         if "html" in headers.get("content-type", ""):
             data["_html"] = body.decode("utf-8", "replace")  # private: used by the link check, not reported
         if status >= 400:
@@ -141,13 +210,17 @@ def check_http(url: str, max_redirects: int = 5, timeout: float = 10,
 
 
 def measure_latency(url: str, runs: int = 7, timeout: float = 10, slow_ms: int = 1000,
-                    context: ssl.SSLContext | None = None) -> Finding:
-    """Full GET time (connect + TLS + response) repeated `runs` times; the median resists outliers."""
-    samples = []
+                    context: ssl.SSLContext | None = None, policy: NetworkPolicy = PUBLIC_ONLY,
+                    budget_s: float = 30) -> Finding:
+    """Full GET time (connect + TLS + response) repeated `runs` times; the median resists outliers.
+    Stops early after `budget_s` seconds so a slow site cannot hold the tool for minutes."""
+    samples, began = [], time.perf_counter()
     for _ in range(runs):
+        if time.perf_counter() - began > budget_s:
+            break
         start = time.perf_counter()
         try:
-            _request(url, timeout, context)
+            _request(url, timeout, context, policy)
         except (OSError, http.client.HTTPException):
             continue
         samples.append(_ms(start))

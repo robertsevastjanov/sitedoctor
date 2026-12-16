@@ -17,10 +17,23 @@ def exit_code(findings: list[Finding]) -> int:
     return ORDER[overall(findings)]
 
 
+def _md(text: str) -> str:
+    """Website-controlled text must not break the table or inject Markdown/HTML."""
+    text = str(text).replace("\r", " ").replace("\n", " ").replace("<", "&lt;").replace(">", "&gt;")
+    for ch in "\\`*_[]!|#":
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+def _label(value: str) -> str:
+    """Prometheus label value escaping: backslash, double quote, newline."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 def to_markdown(target: str, findings: list[Finding], when: str) -> str:
-    lines = [f"# SiteDoctor report: {target}", "", f"Checked {when}. Overall: **{ICON[overall(findings)]}**", "",
+    lines = [f"# SiteDoctor report: {_md(target)}", "", f"Checked {when}. Overall: **{ICON[overall(findings)]}**", "",
              "| Check | Result | Details |", "|---|---|---|"]
-    lines += [f"| {f.check} | {ICON[f.status]} | {f.summary} |" for f in findings]
+    lines += [f"| {f.check} | {ICON[f.status]} | {_md(f.summary)} |" for f in findings]
     return "\n".join(lines) + "\n"
 
 
@@ -31,7 +44,7 @@ def to_json(target: str, findings: list[Finding], when: str) -> str:
 
 def to_prometheus(target: str, findings: list[Finding]) -> str:
     """Text exposition format, readable by Prometheus' textfile collector and Grafana."""
-    t = target.replace('"', "")
+    t = _label(target)
     lines = ["# HELP sitedoctor_check_status 0 ok, 1 warning, 2 failure", "# TYPE sitedoctor_check_status gauge"]
     lines += [f'sitedoctor_check_status{{target="{t}",check="{f.check}"}} {ORDER[f.status]}' for f in findings]
     by = {f.check: f.data for f in findings}

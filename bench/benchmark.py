@@ -51,7 +51,7 @@ def run(label: str) -> dict:
     rows = []
     for name, url, ctx, expected in scenarios():
         start = time.perf_counter()
-        findings = diagnose(url, runs=3, context=ctx)
+        findings = diagnose(url, runs=3, context=ctx, allow_private=True)  # local fixtures
         ms = round((time.perf_counter() - start) * 1000)
         found = {f.check for f in findings if f.status in PROBLEM}
         rows.append({"scenario": name, "expected": sorted(expected), "found": sorted(found),

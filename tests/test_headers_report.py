@@ -56,5 +56,5 @@ def test_diagnose_stops_at_dns_failure(monkeypatch):
 
 def test_diagnose_skips_latency_when_http_fails(http_base):
     from sitedoctor import cli
-    checks_run = [f.check for f in cli.diagnose(http_base + "/missing", runs=3)]
+    checks_run = [f.check for f in cli.diagnose(http_base + "/missing", runs=3, allow_private=True)]
     assert "http" in checks_run and "latency" not in checks_run

@@ -50,7 +50,7 @@
   .stop[data-s="ok"] .dot { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .stop[data-s="warn"] .dot { border-color: var(--signal); color: var(--signal); background: #fff; }
   .stop[data-s="fail"] .dot { background: var(--signal); border-color: var(--signal); color: #fff; }
-  .stop[data-s="skip"] .dot { border-style: dashed; }
+  .stop[data-s="skip"] .dot, .stop[data-s="na"] .dot { border-style: dashed; }
   .stop[data-s="warn"] .state, .stop[data-s="fail"] .state { color: var(--signal); }
   .stop[aria-expanded-panel="true"] .name { text-decoration: underline; text-underline-offset: 4px; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 8px var(--soft); } }
@@ -114,7 +114,7 @@
 
 <script>
 const STOPS = [
-  { id: "dns",     name: "Name",        tech: "DNS",     n: "1", checks: ["dns"],
+  { id: "dns",     name: "Name",        tech: "DNS",     n: "1", checks: ["dns", "target"],
     why: "The address is turned into the server's numeric address. If this fails, nobody can reach the site." },
   { id: "tcp",     name: "Connection",  tech: "TCP",     n: "2", checks: ["tcp"],
     why: "Your computer knocks on the server's door. If nobody answers, the server or its firewall is the problem." },
@@ -132,6 +132,7 @@ const STOPS = [
 const STOP_OF = Object.fromEntries(STOPS.flatMap(s => s.checks.map(c => [c, s.id])));
 const PLAIN = {
   "dns:fail": "The domain name does not lead anywhere. Check the domain registration and its DNS records.",
+  "target:fail": "SiteDoctor does not contact private or local network addresses unless it was started with --allow-private. This protects your home or office network from being probed through it.",
   "tcp:fail": "The server did not accept a connection. It may be down, or a firewall is blocking it.",
   "tls:fail": "Visitors will see a security warning. Renew or reinstall the certificate.",
   "tls:warn": "Not broken yet. Renew the certificate before it expires.",
@@ -181,7 +182,7 @@ function paint(id, s) {
   const btn = li.querySelector("button"), state = li.querySelector(".state"), dot = li.querySelector(".dot");
   const n = STOPS.find(x => x.id === id).n;
   dot.textContent = s === "ok" ? "✓" : s === "warn" ? "!" : s === "fail" ? "×" : n;
-  state.textContent = s === "run" ? "checking…" : s === "skip" ? "not reached" : LABEL[s] || "";
+  state.textContent = s === "run" ? "checking…" : s === "skip" ? "not reached" : s === "na" ? "not used (http)" : LABEL[s] || "";
   btn.disabled = !(results[id] || []).length;
   btn.setAttribute("aria-label", `${STOPS.find(x => x.id === id).name}: ${state.textContent || "waiting"}`);
 }
@@ -238,10 +239,11 @@ async function run(target) {
   $("go").disabled = true; verdict.textContent = "Checking…";
   let current = 0; paint(STOPS[0].id, "run");
   const seen = new Set();
+  let refused = null;   // input refused before any check ran
   try {
     const res = await fetch("/api/diagnose?url=" + encodeURIComponent(target),
                             { headers: { "X-SiteDoctor": "1" }, signal: controller.signal });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error((await res.text()).slice(0, 300));
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = "";
     for (;;) {
@@ -252,8 +254,10 @@ async function run(target) {
       while ((nl = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
         if (!line.trim()) continue;
-        const f = JSON.parse(line), id = STOP_OF[f.check];
-        if (!id) { verdict.textContent = f.summary; continue; }
+        const f = JSON.parse(line);
+        if (!(f.status in RANK)) f.status = "fail";
+        const id = STOP_OF[f.check];
+        if (!id) { refused = f.summary; continue; }
         (results[id] = results[id] || []).push(f);
         seen.add(id);
         const idx = STOPS.findIndex(s => s.id === id);
@@ -264,8 +268,11 @@ async function run(target) {
         advanceTrack(idx + 1);
       }
     }
-    STOPS.forEach(s => { if (!seen.has(s.id)) paint(s.id, "skip"); });
-    summarise(target);
+    const plainHttp = /^http:\/\//i.test(target.trim());
+    STOPS.forEach(s => { if (!seen.has(s.id)) paint(s.id, s.id === "tls" && plainHttp && seen.has("http") ? "na" : "skip"); });
+    if (refused) verdict.innerHTML = `Not checked.<span class="sub">${esc(refused)}</span>`;
+    else if (!seen.size) verdict.innerHTML = `No result.<span class="sub">The check ended without any finding.</span>`;
+    else summarise(target);
   } catch (e) {
     if (e.name === "AbortError") return;
     STOPS.forEach(s => { if (!seen.has(s.id)) paint(s.id, "skip"); });
@@ -277,8 +284,11 @@ async function run(target) {
 
 $("f").addEventListener("submit", e => { e.preventDefault(); const t = $("u").value.trim(); if (t) run(t); });
 drawStops();
+// An address in the link only fills the field. The check starts when the person presses Diagnose, so another
+// web page cannot make SiteDoctor run by opening a crafted link (security review, 2026-12-16).
 const q = new URLSearchParams(location.search).get("url");
-if (q) { $("u").value = q; run(q); } else { $("u").focus(); }
+if (q) $("u").value = q.slice(0, 2000);
+$("u").focus();
 </script>
 </body>
 </html>

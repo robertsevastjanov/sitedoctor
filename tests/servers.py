@@ -30,6 +30,11 @@ ROUTES = {
     "/loop-a": (302, {"Location": "/loop-b"}, b""),
     "/loop-b": (302, {"Location": "/loop-a"}, b""),
     "/missing": (404, {}, b"not found"),
+    "/to-private": (302, {"Location": "http://127.0.0.1/secure"}, b""),
+    "/to-metadata": (302, {"Location": "http://169.254.169.254/latest/meta-data/"}, b""),
+    "/to-ftp": (302, {"Location": "ftp://example.com/file"}, b""),
+    "/hostile": (200, {**SECURE, "Server": 'nginx/1.0 <img src=x onerror="document.title=\'pwned\'">',
+                       "X-Powered-By": "PHP/8 | injected\\n# heading"}, b"<html></html>"),
 }
 for i in range(8):
     ROUTES[f"/hop{i}"] = (302, {"Location": f"/hop{i + 1}"}, b"")
@@ -47,7 +52,27 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_GET(self):  # noqa: N802
+        if self.path in ("/drip-body", "/drip-headers"):
+            return self._drip(self.path == "/drip-headers")
         self._answer(True)
+
+    def _drip(self, in_headers: bool):
+        """A hostile/slow server: one byte at a time, forever (ends when the client hangs up)."""
+        import time
+        try:
+            if in_headers:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+                chunk = b"a"
+            else:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100000\r\n\r\n")
+                chunk = b"."
+            for _ in range(200):
+                self.wfile.write(chunk)
+                self.wfile.flush()
+                time.sleep(0.2)
+        except OSError:
+            pass
+        self.close_connection = True
 
     def do_HEAD(self):  # noqa: N802
         self._answer(False)

@@ -8,8 +8,11 @@ import http.client
 from html.parser import HTMLParser
 from urllib.parse import urldefrag, urljoin, urlsplit
 
+import time
+
 from . import checks
 from .checks import Finding
+from .safety import PUBLIC_ONLY, NetworkPolicy
 
 ATTRS = {"a": "href", "link": "href", "script": "src", "img": "src", "iframe": "src", "source": "src"}
 
@@ -48,18 +51,23 @@ def extract_links(html: str, base_url: str) -> tuple[list[str], int]:
     return internal, external
 
 
-def check_links(url: str, html: str, limit: int = 40, timeout: float = 5, context=None) -> Finding:
+def check_links(url: str, html: str, limit: int = 40, timeout: float = 5, context=None,
+                policy: NetworkPolicy = PUBLIC_ONLY, budget_s: float = 20) -> Finding:
     links, external = extract_links(html, url)
-    broken = []
+    broken, checked, began = [], 0, time.perf_counter()
     for link in links[:limit]:
+        if time.perf_counter() - began > budget_s:
+            break
+        checked += 1
         try:
-            status, _, _ = checks._request(link, timeout, context)
+            status, _, _ = checks._request(link, timeout, context, policy)
         except (OSError, http.client.HTTPException) as exc:
             broken.append({"url": link, "status": type(exc).__name__})
             continue
         if status >= 400:
             broken.append({"url": link, "status": status})
-    data = {"checked": min(len(links), limit), "found": len(links), "external_skipped": external, "broken": broken}
+    data = {"checked": checked, "found": len(links), "external_skipped": external, "broken": broken,
+            "stopped_at_time_limit": checked < min(len(links), limit)}
     if broken:
         first = ", ".join(f"{urlsplit(b['url']).path} ({b['status']})" for b in broken[:3])
         return Finding("links", "warn", f"{len(broken)} of {data['checked']} links broken: {first}", data)
