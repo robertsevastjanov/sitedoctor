@@ -1,5 +1,7 @@
 # SiteDoctor 0.2: case study
 
+Updated for 0.2.1 (security hardening, 2026-12-16).
+
 **Problem.** "The site is down" is not a diagnosis. A small web team or a support person needs to know *which
 layer* failed (name, connection, certificate, server, protection, links, speed) and how to say it to a client.
 
@@ -26,12 +28,14 @@ evidence behind a "technical evidence" toggle. Screenshots: `examples/screenshot
 - External links are counted but never fetched: the tool contacts only the site the user typed.
 
 **Security.** The web server binds to 127.0.0.1, refuses any other `Host` header (DNS rebinding), requires
-`X-SiteDoctor: 1` on the API (a cross-site page cannot send it without a preflight we never approve), sends CSP,
-nosniff and no-referrer, and logs nothing. Limits: `script-src 'unsafe-inline'` (one inline script); no rate limit.
+`X-SiteDoctor: 1` and a same-origin `Origin` on the API, sends CSP, nosniff and no-referrer, and logs nothing.
+In 0.2.1, after an independent review, it also refuses private and local addresses on every redirect hop,
+pins the connection to the checked address, applies wall-clock deadlines and runs at most two diagnoses at a
+time. See `docs/SECURITY.md`.
 
 **Testing and measurement (2026-12-16, MacBook M4, Python 3.14).**
-- 29 tests: checks, headers, links, report formats, web server security, all against local servers with
-  throw-away certificates.
+- 29 tests in 0.2.0, 75 in 0.2.1: checks, headers, links, report formats, web server security, network policy
+  and slow servers, all against local servers with throw-away certificates.
 - Fault benchmark, 11 scenarios / 15 planted faults:
 
 | Version | Detected | False alarms | Fully correct scenarios |

@@ -31,7 +31,7 @@ def scenarios():
     good = servers.tls_server(key, crt).server_address[1]
     short = servers.tls_server(skey, scrt).server_address[1]
     ok, soon = servers.trusting(crt), servers.trusting(scrt)
-    # (name, url, ssl context, expected problem checks)  —  expected = exactly what was planted
+    # (name, url, ssl context, expected problem checks); expected is exactly what was planted
     return [
         ("healthy site", f"https://localhost:{good}/site-ok", ok, set()),
         ("untrusted certificate", f"https://localhost:{good}/secure", None, {"tls", "http"}),
@@ -77,8 +77,8 @@ def to_md(result: dict) -> str:
            f"{s['scenarios_fully_correct']}/{s['scenarios']} scenarios fully correct, median {s['median_ms']} ms.", "",
            "| Scenario | Expected | Missed | False alarms | ms |", "|---|---|---|---|---|"]
     for r in result["rows"]:
-        out.append(f"| {r['scenario']} | {', '.join(r['expected']) or '—'} | {', '.join(r['missed']) or '—'} | "
-                   f"{', '.join(r['false_alarms']) or '—'} | {r['ms']} |")
+        out.append(f"| {r['scenario']} | {', '.join(r['expected']) or '-'} | {', '.join(r['missed']) or '-'} | "
+                   f"{', '.join(r['false_alarms']) or '-'} | {r['ms']} |")
     return "\n".join(out) + "\n"
 
 
@@ -88,6 +88,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     res = run(a.label)
     stem = ROOT / "bench" / "results" / f"{res['summary']['date']}-{a.label}"
-    stem.with_suffix(".json").write_text(json.dumps(res, indent=1))
-    stem.with_suffix(".md").write_text(to_md(res))
+    # not with_suffix(): a label such as "v0.2.1" already contains a dot
+    Path(f"{stem}.json").write_text(json.dumps(res, indent=1))
+    Path(f"{stem}.md").write_text(to_md(res))
     print(to_md(res))

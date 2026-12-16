@@ -1,6 +1,6 @@
 {
  "summary": {
-  "label": "v0.2.1-security",
+  "label": "v0.2.1",
   "date": "2026-12-16",
   "scenarios": 11,
   "faults_planted": 15,
@@ -8,7 +8,7 @@
   "detection_rate": 1.0,
   "false_alarms": 0,
   "scenarios_fully_correct": 11,
-  "median_ms": 30
+  "median_ms": 277
  },
  "rows": [
   {
@@ -17,7 +17,7 @@
    "found": [],
    "missed": [],
    "false_alarms": [],
-   "ms": 52
+   "ms": 396
   },
   {
    "scenario": "untrusted certificate",
@@ -31,7 +31,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 75
+   "ms": 1247
   },
   {
    "scenario": "certificate expires in 10 days",
@@ -43,7 +43,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 29
+   "ms": 386
   },
   {
    "scenario": "page not found (404)",
@@ -55,7 +55,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 10
+   "ms": 53
   },
   {
    "scenario": "redirect loop",
@@ -67,7 +67,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 38
+   "ms": 217
   },
   {
    "scenario": "plain HTTP, no HTTPS redirect",
@@ -79,7 +79,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 8
+   "ms": 19
   },
   {
    "scenario": "server not listening",
@@ -103,7 +103,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 2
+   "ms": 9
   },
   {
    "scenario": "no security headers",
@@ -123,7 +123,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 30
+   "ms": 277
   },
   {
    "scenario": "stack disclosed in headers",
@@ -135,7 +135,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 69
+   "ms": 325
   },
   {
    "scenario": "broken internal links",
@@ -147,7 +147,7 @@
    ],
    "missed": [],
    "false_alarms": [],
-   "ms": 85
+   "ms": 578
   }
  ]
 }

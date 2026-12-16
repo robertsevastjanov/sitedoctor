@@ -1,52 +1,153 @@
 # SiteDoctor
 
-"The site is down" is not a diagnosis. SiteDoctor checks a website layer by layer and says **which layer** is
-broken: DNS → TCP → TLS certificate → HTTP status and redirects → security headers → latency.
+A local website diagnostic tool. You give it an address; it follows the request the way a browser would
+(name lookup, connection, certificate, server answer, security headers, links, speed) and tells you where it
+fails, why that matters, and what to fix. It runs on your own computer and contacts only the site you enter.
 
-    python3 -m sitedoctor serve                 # local web page: http://127.0.0.1:8765
-    python3 -m sitedoctor https://example.com
+![Result for a working site with one warning](examples/screenshots/2026-12-16-desktop-warning.jpg)
+
+## Quick start
+
+Python 3.11 or newer. No packages are needed to run it.
+
+    git clone https://github.com/robertsevastjanov/sitedoctor.git
+    cd sitedoctor
+    python3 -m sitedoctor serve              # open http://127.0.0.1:8765
+    python3 -m sitedoctor example.com        # the same checks in the terminal
+
+Command line options:
+
     python3 -m sitedoctor example.com --runs 7 --md report.md --json report.json --prom report.prom
+    python3 -m sitedoctor http://192.168.1.10 --allow-private    # a server on your own network
 
-- Python standard library only; nothing to install to run it.
-- Exit code 0 = fine, 1 = warnings, 2 = failure, so it can run from cron, CI or a monitoring job.
-- `--prom` writes Prometheus text format (for node_exporter's textfile collector → Grafana).
-- A broken site is a result, never a crash: every check returns a finding.
+Exit code 0 means no problems, 1 warnings, 2 a failure, so the command can run from cron or CI.
+`--prom` writes the Prometheus text format for node_exporter's textfile collector.
+
+## What it checks
+
+| Step | Check | Stops the journey on failure |
+|---|---|---|
+| Name | DNS A and AAAA records | yes |
+| Target | refuses private, loopback and link-local addresses unless `--allow-private` | yes |
+| Connection | TCP connect to port 443 or 80 | yes |
+| Certificate | TLS handshake, issuer, days until expiry | yes |
+| Server | HTTP status, redirect chain, HTTP to HTTPS redirect | yes |
+| Protection | HSTS, CSP, nosniff, framing, referrer policy, version disclosure | no |
+| Links | same-site links on the page (up to 40); external links are counted, not fetched | no |
+| Speed | median of N requests | no |
+
+When a step fails, later steps are skipped. A missing header on a 404 page is not a useful finding, and in the
+benchmark below those extra warnings were all false alarms.
+
+## How it works
+
+```mermaid
+flowchart LR
+    U[address] --> V[safety.normalise_url]
+    V --> D[DNS]
+    D --> P{NetworkPolicy<br>public address?}
+    P -- no --> R[refused: not contacted]
+    P -- yes --> T[TCP] --> S[TLS] --> H[HTTP + redirects]
+    H --> HD[headers.py] --> L[links.py] --> LT[latency]
+    subgraph cli.iter_diagnose
+      D
+      P
+      T
+      S
+      H
+      HD
+      L
+      LT
+    end
+    LT --> O1[CLI: Markdown, JSON, Prometheus]
+    LT --> O2[web.py: JSON lines to the browser page]
+```
+
+- `sitedoctor/cli.py` `iter_diagnose()` is a generator. It yields each finding as soon as it is known, so the
+  web page can light up each step as the real check finishes.
+- `sitedoctor/checks.py` DNS, TCP, TLS, HTTP and latency checks. Every check returns a `Finding`
+  (check, status, summary, data) instead of raising.
+- `sitedoctor/safety.py` URL validation and the network policy (which addresses may be contacted).
+- `sitedoctor/headers.py` header rules, based on the MDN HTTP Observatory and OWASP Secure Headers guidance.
+- `sitedoctor/links.py` parses the page with `html.parser` and checks same-site links within a time budget.
+- `sitedoctor/report.py` Markdown, JSON and Prometheus output with escaping of site-controlled text.
+- `sitedoctor/web.py` and `static/index.html` the local web page: one input, the request path drawn as seven
+  steps, plain explanation first and raw evidence behind a toggle. No framework and no build step.
+
+## Security model
+
+SiteDoctor sends requests on your behalf, so the main risks are being used to reach things you did not mean
+to reach, and showing untrusted text from a website.
+
+- The web server listens on 127.0.0.1 only and refuses requests whose `Host` is not `127.0.0.1:port` or
+  `localhost:port` (DNS rebinding).
+- The API needs an `X-SiteDoctor: 1` header and a same-origin `Origin`; a page on another site cannot send it
+  without a CORS preflight, which is never approved. A link with `?url=` only fills in the field.
+- Private, loopback, link-local, CGNAT and multicast addresses are refused by default, on the first request and
+  on every redirect. The connection goes to the address that was checked, so a second DNS answer cannot
+  switch it. Numeric forms such as `2130706433` are resolved and refused the same way.
+- Only `http` and `https`, no user names in URLs, no control characters, at most 2000 characters.
+- Each request has a wall-clock deadline (a server that sends one byte every few seconds is cut off), the
+  body read is capped at 1 MB, links and latency have time budgets, and the web page runs at most two
+  diagnoses at a time.
+- Text from the site is escaped in the page, in Markdown tables and in Prometheus labels. `Set-Cookie` values
+  are not copied into reports. Nothing is logged.
+
+An independent review of version 0.2.0 on 2026-12-16 found eight issues (four medium, four low); all were
+fixed in 0.2.1 and each has a regression test in `tests/test_safety.py` or `tests/test_web.py`. That is a
+review, not a certification. Details and remaining limits: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Tests
 
-    python3 -m venv .venv && .venv/bin/pip install pytest
-    .venv/bin/python -m pytest        # 29 tests, no internet needed
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements-dev.txt
+    .venv/bin/python -m pytest
 
-The tests start local HTTP and HTTPS servers with throw-away certificates (made with `openssl`), so they cover a
-trusted certificate, an untrusted one, one that expires in 10 days, redirects, a redirect loop, a 404, a closed
-port and a DNS failure.
+75 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
+`openssl`, so `openssl` must be on the PATH. They cover trusted, untrusted and expiring certificates,
+redirects and loops, 404, closed ports, DNS failure, broken links, private-address refusal, redirects into
+the private network, slow servers, hostile header values, origin checks and the concurrency limit.
 
-## 0.2 (2026-12-16): journey UI, broken links, root cause first
+## Benchmark
 
-- Web page: one address field; the request's path (Name → Connection → Certificate → Server → Protection → Links →
-  Speed) lights up as each real check finishes; the first problem opens with a plain explanation and the raw
-  evidence. Screenshots in `examples/screenshots/`. Case study: `docs/CASE_STUDY.md`. Competitors: `docs/COMPETITORS.md`.
-- Fault benchmark `bench/benchmark.py` (11 local scenarios, 15 planted faults): 0.1 found 14/15 with 5 false
-  alarms; 0.2 finds 15/15 with 0 (`bench/results/`).
+`bench/benchmark.py` runs the tool against 11 local scenarios with 15 faults planted on purpose (expired
+certificate, missing headers, broken link, redirect loop and so on) and counts what it found, what it missed
+and what it reported that was not planted.
 
-## Verified on 2026-12-15
+| Version | Found | False alarms | Scenarios fully correct |
+|---|---|---|---|
+| 0.1 | 14/15 | 5 | 9/11 |
+| 0.2.0 | 15/15 | 0 | 11/11 |
+| 0.2.1 | 15/15 | 0 | 11/11 |
 
-- 17/17 tests passed on macOS (Python 3.14) and in a Linux container (`python:3.14-slim` under Colima).
-- Real runs on two of my own sites, reports in `examples/`:
-  - reconcilegarage.netlify.app: all checks OK, TLS 1.3, certificate valid 94 more days, median 336 ms.
-  - bureaugame.netlify.app: WARN, no `frame-ancestors` / `X-Frame-Options`, so the page can be framed.
-- The first real run reported every HTTPS site as broken: the python.org build of Python on macOS has no CA
-  bundle. The tool now finds a trust store (`SSL_CERT_FILE`, Python default, certifi, `/etc/ssl/cert.pem`) and a
-  test guards it. The bug was in the tool, not the sites: a monitoring tool has to be checked for false alarms.
+    .venv/bin/python bench/benchmark.py --label my-run
 
-## Limits (honest)
+Read this carefully: the scenarios were written by the same people who wrote the checks, so 15/15 means the
+tool does what it was designed to do. It does not mean it finds every real-world fault. Timings in
+`bench/results/` depend on machine load. Independent and harder scenarios are on the roadmap.
 
-- Latency is measured from this machine only; it is not a global uptime monitor.
-- The header review follows public recommendations; it is not a security audit or a penetration test.
-- No scheduling, alerting or history yet (see exercises).
+## Limits
 
-## References
+- Checks one page, not a whole site.
+- Latency is measured from your machine only. It is not an uptime monitor.
+- Header rules are common recommendations, not a security audit.
+- English interface only. Not yet tested on Windows or with a screen reader.
 
-Rules follow the recommendations of the [MDN HTTP Observatory](https://github.com/mdn/mdn-http-observatory)
-(MPL-2.0) and the [OWASP Secure Headers Project](https://github.com/OWASP/secure-headers-project) (Apache-2.0).
-No code was copied from either. Built with AI assistance (Claude); design, review and verification are mine.
+## Roadmap
+
+1. Root cause: one sentence that names the most likely cause when several steps fail.
+2. Fix guide: concrete configuration examples for nginx, Apache and Netlify for each finding.
+3. Evidence mode: a report you can hand to a client or a hosting provider.
+4. Time machine: compare two runs, before and after a repair.
+5. Harder benchmark scenarios written by someone other than the author.
+
+## Dependencies
+
+Runtime: Python standard library. Development: pytest (see `requirements-dev.txt`) and the `openssl` command.
+
+## Licence and provenance
+
+MIT, see [LICENSE](LICENSE). Header rules follow the
+[MDN HTTP Observatory](https://github.com/mdn/mdn-http-observatory) and the
+[OWASP Secure Headers Project](https://github.com/OWASP/secure-headers-project); no code was copied from either.
+Written with the help of an AI coding assistant (Claude); I specified, reviewed and tested it.
