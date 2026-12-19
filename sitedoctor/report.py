@@ -30,16 +30,31 @@ def _label(value: str) -> str:
     return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def to_markdown(target: str, findings: list[Finding], when: str) -> str:
+def to_markdown(target: str, findings: list[Finding], when: str, changes: dict | None = None) -> str:
     lines = [f"# SiteDoctor report: {_md(target)}", "", f"Checked {when}. Overall: **{ICON[overall(findings)]}**", "",
              "| Check | Result | Details |", "|---|---|---|"]
     lines += [f"| {f.check} | {ICON[f.status]} | {_md(f.summary)} |" for f in findings]
-    return "\n".join(lines) + "\n"
+    details = [(f, i) for f in findings for i in (f.data or {}).get("issues", [])]
+    if details:
+        lines += ["", "## Page details", ""]
+        for f, i in details:
+            ex = f" (for example: {_md(', '.join(i['examples']))})" if i.get("examples") else ""
+            lines.append(f"- {ICON[i['status']]} {_md(i['text'])}{ex}")
+    if changes:
+        lines += ["", f"## Changes since {_md(changes['since'])}", ""]
+        for title, key in (("Fixed", "fixed"), ("New", "new"), ("Still open", "open")):
+            items = changes[key]
+            lines.append(f"**{title}: {len(items)}**")
+            lines += [f"- {ICON[c['status']]} {_md(c['text'])}" for c in items]
+            lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def to_json(target: str, findings: list[Finding], when: str) -> str:
-    return json.dumps({"target": target, "checked": when, "overall": overall(findings),
-                       "findings": [asdict(f) for f in findings]}, indent=1, ensure_ascii=False)
+def to_json(target: str, findings: list[Finding], when: str, changes: dict | None = None) -> str:
+    out = {"target": target, "checked": when, "overall": overall(findings), "findings": [asdict(f) for f in findings]}
+    if changes:
+        out["changes"] = changes
+    return json.dumps(out, indent=1, ensure_ascii=False)
 
 
 def to_prometheus(target: str, findings: list[Finding]) -> str:

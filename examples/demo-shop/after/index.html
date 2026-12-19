@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demo Bakery: fresh bread every morning</title>
+<meta name="description" content="A fictional bakery used to demonstrate SiteDoctor: rye bread, croissants and a small online order form.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/js/jquery.js" defer></script>
+<script src="/js/slider.js" defer></script>
+<script src="/js/cart.js" defer></script>
+<script src="/js/analytics-placeholder.js" defer></script>
+<script src="/js/chat.js" defer></script>
+</head>
+<body>
+<header>
+  <a href="/"><img src="/img/logo.png" alt="Demo Bakery home"></a>
+  <form action="/search"><label for="q">Search</label> <input id="q" name="q" placeholder="Search bread"></form>
+  <a href="/cart" aria-label="Shopping cart"><svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></a>
+</header>
+<h1>Demo Bakery</h1>
+<h2>Fresh bread every morning</h2>
+<p>Fictional shop used to demonstrate SiteDoctor. Not a real business.</p>
+<img src="/img/rye.png" alt="Rye bread loaf"> <img src="/img/croissant.png">
+<p><a href="/about">About us</a> · <a href="/offer">Christmas offer</a></p>
+<form method="post" action="/login">
+  <label>E-mail <input name="user"></label>
+  <label>Password <input type="password" name="password"></label>
+  <button>Sign in</button>
+</form>
+<form action="/newsletter"><label>Newsletter e-mail <input type="email" name="email"></label><button>Subscribe</button></form>
+</body>
+</html>

@@ -1,17 +1,20 @@
 """python -m sitedoctor https://example.com [--runs 7] [--md report.md] [--json r.json] [--prom r.prom]
+                                          [--compare earlier.json]
 
 Exit code: 0 all fine, 1 warnings, 2 failures (usable from cron, CI or a monitoring script).
 """
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import checks, report
+from . import checks, history, report
 from .headers import analyse_headers
 from .links import check_links
+from .page import analyse_page
 from .safety import LOCAL_ALLOWED, PUBLIC_ONLY, normalise_url
 
 
@@ -46,6 +49,7 @@ def iter_diagnose(url: str, runs: int = 7, context=None, allow_private: bool = F
         return  # root cause found; headers of an error page would only bury it (benchmark 2026-12-16)
     yield from analyse_headers(http_f.data["headers"], urlsplit(http_f.data["final_url"]).scheme == "https")
     if html is not None:
+        yield from analyse_page(html, http_f.data["final_url"])  # no extra requests: the page is already here
         yield check_links(http_f.data["final_url"], html, context=context, policy=policy)
     if runs:
         yield checks.measure_latency(http_f.data.get("final_url", url), runs=runs, context=context, policy=policy)
@@ -73,19 +77,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allow-private", action="store_true",
                     help="also check servers on private, loopback or link-local addresses")
     ap.add_argument("--md"), ap.add_argument("--json"), ap.add_argument("--prom")
+    ap.add_argument("--compare", metavar="EARLIER.json", help="show what changed since an earlier --json report")
     args = ap.parse_args(argv)
     when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    earlier = None
+    if args.compare:  # read before any network traffic, so a wrong path fails at once
+        try:
+            earlier = json.loads(Path(args.compare).read_text())
+        except (OSError, ValueError) as exc:
+            print(f"sitedoctor: cannot read {args.compare}: {exc}", file=sys.stderr)
+            return 2
     try:
         findings = diagnose(args.url, args.runs, allow_private=args.allow_private)
+        changes = history.compare(earlier, json.loads(report.to_json(args.url, findings, when))) if args.compare else None
     except ValueError as exc:
         print(f"sitedoctor: {exc}", file=sys.stderr)
         return 2
-    md = report.to_markdown(args.url, findings, when)
+    md = report.to_markdown(args.url, findings, when, changes)
     print(md)
     if args.md:
         Path(args.md).write_text(md)
     if args.json:
-        Path(args.json).write_text(report.to_json(args.url, findings, when))
+        Path(args.json).write_text(report.to_json(args.url, findings, when, changes))
     if args.prom:
         Path(args.prom).write_text(report.to_prometheus(args.url, findings))
     return report.exit_code(findings)

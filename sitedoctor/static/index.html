@@ -58,6 +58,11 @@
   .panel { margin-top: 28px; border-top: 2px solid var(--ink); padding-top: 20px; display: none; }
   .panel.open { display: block; }
   .panel h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.01em; }
+  .issues { list-style: none; margin: 8px 0 0; padding: 0; }
+  .issues li { margin: 0 0 6px; }
+  .issues .mini { display: inline-block; min-width: 42px; font: 700 11px var(--mono); margin-right: 8px; color: var(--stone); }
+  .issues .mini.warn, .issues .mini.fail { color: var(--signal); }
+  .issues .ex { display: block; margin-left: 50px; font: 12px var(--mono); color: var(--stone); overflow-wrap: anywhere; }
   .panel .why { color: var(--stone); margin: 0 0 16px; max-width: 70ch; }
   .finding { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .badge { font: 700 12px var(--mono); letter-spacing: .06em; }
@@ -124,8 +129,8 @@ const STOPS = [
     why: "The server answers the request. Redirects and error codes such as 404 or 500 show up here." },
   { id: "headers", name: "Protection",  tech: "Headers", n: "5", checks: ["hsts", "csp", "nosniff", "framing", "referrer", "disclosure"],
     why: "Small instructions the server gives the browser that block common attacks. Missing ones are warnings, not outages." },
-  { id: "links",   name: "Links",       tech: "Page",    n: "6", checks: ["links"],
-    why: "Links, styles, scripts and images on this page that point to the same site. Broken ones look careless to visitors." },
+  { id: "page",    name: "Page",        tech: "HTML",    n: "6", checks: ["seo", "access", "forms", "weight", "links"],
+    why: "What the page itself contains: title and description for search engines, basic accessibility, forms, weight and same-site links. Read from the page already downloaded; static checks, not a full audit." },
   { id: "speed",   name: "Speed",       tech: "Latency", n: "7", checks: ["latency"],
     why: "The full time to fetch the page, measured several times from this computer. The median ignores one-off spikes." },
 ];
@@ -145,6 +150,11 @@ const PLAIN = {
   "referrer:warn": "Controls how much of your page address is passed on when visitors follow a link.",
   "disclosure:warn": "Telling everyone the exact software version helps attackers pick a known weakness.",
   "links:warn": "Fix or remove these links; search engines and visitors notice them.",
+  "seo:warn": "Search engines and people sharing the link see less than they could. Each item below is a small edit in the page template.",
+  "access:warn": "Some visitors use screen readers, keyboards or zoom. These items make the page harder or impossible for them to use.",
+  "forms:fail": "Anyone on the same network (a café Wi-Fi, for example) can read the password. Serve the page over HTTPS.",
+  "forms:warn": "Send passwords with method=\"post\", so they never appear in addresses, history or server logs.",
+  "weight:warn": "The page takes longer to appear, most of all on phones.",
   "latency:warn": "Slower than one second, or some requests failed.",
 };
 const LABEL = { ok: "OK", info: "INFO", warn: "WARN", fail: "FAIL" };
@@ -155,6 +165,13 @@ const journey = $("journey"), panel = $("panel"), verdict = $("verdict");
 let results = {}, openStop = null, controller = null;
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function issueList(f) {
+  const issues = (f.data && f.data.issues) || [];
+  if (issues.length < 2 && !(issues[0] && issues[0].examples)) return "";
+  return `<ul class="issues">${issues.map(i => `<li><span class="mini ${esc(i.status)}">${LABEL[i.status] || ""}</span>${esc(i.text)}${
+    i.examples ? `<span class="ex">${i.examples.map(esc).join(" · ")}</span>` : ""}</li>`).join("")}</ul>`;
+}
 
 function drawStops() {
   journey.querySelectorAll(".stop").forEach(n => n.remove());
@@ -205,6 +222,7 @@ function renderPanel() {
   panel.innerHTML = `<h2>${s.name} <span class="tech">${s.tech}</span></h2><p class="why">${s.why}</p>` +
     list.map(f => `<div class="finding"><span class="badge ${f.status}">${LABEL[f.status]}</span><div>
         <p>${esc(f.summary)}</p>${PLAIN[f.check + ":" + f.status] ? `<p class="plain">${PLAIN[f.check + ":" + f.status]}</p>` : ""}
+        ${issueList(f)}
         ${Object.keys(f.data || {}).length ? `<details><summary>technical evidence</summary><pre>${esc(JSON.stringify(f.data, null, 2))}</pre></details>` : ""}
       </div></div>`).join("") +
     `<div class="actions"><button class="link" type="button" id="copy">copy full report (JSON)</button></div>`;

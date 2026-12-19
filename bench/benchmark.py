@@ -44,6 +44,12 @@ def scenarios():
         ("no security headers", f"https://localhost:{good}/bare", ok, {"hsts", "csp", "nosniff", "framing", "referrer"}),
         ("stack disclosed in headers", f"https://localhost:{good}/leaky", ok, {"disclosure"}),
         ("broken internal links", f"https://localhost:{good}/site-broken-links", ok, {"links"}),
+        ("no title, description or main heading", f"https://localhost:{good}/page-search", ok, {"seo"}),
+        ("noindex left from staging", f"https://localhost:{good}/page-noindex", ok, {"seo"}),
+        ("image without alt, field without label, empty link", f"https://localhost:{good}/page-access", ok, {"access"}),
+        ("password form sent with GET", f"https://localhost:{good}/login-get", ok, {"forms"}),
+        ("login form over plain HTTP", f"http://127.0.0.1:{plain}/login-post", None, {"http", "forms"}),
+        ("five render-blocking scripts", f"https://localhost:{good}/page-heavy", ok, {"weight"}),
     ]
 
 

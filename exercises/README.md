@@ -33,3 +33,19 @@ what does it not prove?
 | 13 | Debugging | In `safety.py`, make `is_public()` return `True` for everything. Run `pytest tests/test_safety.py`. List which tests fail and what attack each one stands for. Restore the line | A table: test name, attack, why it matters |
 | 14 | Implementation | Add `--deadline SECONDS` to the CLI that replaces the 10 s HTTP limit. Test it with the `/drip-body` route in `tests/servers.py` | New test fails before and passes after |
 | 15 | Explain | Draw on paper what happens when a public site answers `302 Location: http://169.254.169.254/` in 0.2.0 and in 0.2.1 | The drawing shows where 0.2.1 stops |
+
+## Exercises for 0.3 (page checks, comparing runs)
+
+| # | Type | Task | Done when |
+|---|---|---|---|
+| 16 | Implementation | Add `access.heading_skip` to `page.py`: warn when headings skip a level (an `<h1>` followed by an `<h3>`). Write the tests first in `tests/test_page.py`, including a page that must not be reported | New tests fail before, pass after; `bench/benchmark.py` still has 0 false alarms |
+| 17 | Exploratory testing | Save the HTML of 3 real sites with `curl -s URL > site.html`, feed each to `analyse_page()` in a Python shell, and sort every warning into true or false alarm | A table: site, warning, true/false, why. Any false alarm becomes a test case |
+| 18 | Code reading | In `history.py`, explain why problems are keyed by check name or issue code and never by `summary`. What would `--compare` report for the links check if the key were the text? | 4 sentences, said aloud without notes |
+| 19 | Client | Run `bench/demo_before_after.py`, read `report-before.md` and write a 6-sentence e-mail in Latvian to the (fictional) shop owner: the three fixes that matter most, in plain words, no jargon | A colleague without IT knowledge understands what to ask the web developer |
+| 20 | Security | `page.py` puts text from the website (image addresses, field names, the title) into reports. Find every place where that text is shown (Markdown, the web page, JSON) and show which line escapes it | A list: output, function, escaping line. One test that would fail if the escaping were removed |
+
+Interview questions for 0.3: Why `html.parser` and not regular expressions for HTML? · What can a static
+check not tell you about accessibility? · Why is `alt=""` correct for a decorative image? · Why does a password
+field on an HTTP page fail, but a missing description is only a warning? · What does a 0-false-alarm benchmark
+on your own scenarios prove?
+

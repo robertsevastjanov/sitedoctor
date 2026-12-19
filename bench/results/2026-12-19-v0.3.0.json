@@ -1,0 +1,227 @@
+{
+ "summary": {
+  "label": "v0.3.0",
+  "date": "2026-12-19",
+  "scenarios": 17,
+  "faults_planted": 22,
+  "faults_detected": 22,
+  "detection_rate": 1.0,
+  "false_alarms": 0,
+  "scenarios_fully_correct": 17,
+  "median_ms": 26
+ },
+ "rows": [
+  {
+   "scenario": "healthy site",
+   "expected": [],
+   "found": [],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 44
+  },
+  {
+   "scenario": "untrusted certificate",
+   "expected": [
+    "http",
+    "tls"
+   ],
+   "found": [
+    "http",
+    "tls"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 70
+  },
+  {
+   "scenario": "certificate expires in 10 days",
+   "expected": [
+    "tls"
+   ],
+   "found": [
+    "tls"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 22
+  },
+  {
+   "scenario": "page not found (404)",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 9
+  },
+  {
+   "scenario": "redirect loop",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 30
+  },
+  {
+   "scenario": "plain HTTP, no HTTPS redirect",
+   "expected": [
+    "http"
+   ],
+   "found": [
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 5
+  },
+  {
+   "scenario": "server not listening",
+   "expected": [
+    "tcp"
+   ],
+   "found": [
+    "tcp"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 1
+  },
+  {
+   "scenario": "domain does not resolve",
+   "expected": [
+    "dns"
+   ],
+   "found": [
+    "dns"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 1
+  },
+  {
+   "scenario": "no security headers",
+   "expected": [
+    "csp",
+    "framing",
+    "hsts",
+    "nosniff",
+    "referrer"
+   ],
+   "found": [
+    "csp",
+    "framing",
+    "hsts",
+    "nosniff",
+    "referrer"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 28
+  },
+  {
+   "scenario": "stack disclosed in headers",
+   "expected": [
+    "disclosure"
+   ],
+   "found": [
+    "disclosure"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 26
+  },
+  {
+   "scenario": "broken internal links",
+   "expected": [
+    "links"
+   ],
+   "found": [
+    "links"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 47
+  },
+  {
+   "scenario": "no title, description or main heading",
+   "expected": [
+    "seo"
+   ],
+   "found": [
+    "seo"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 26
+  },
+  {
+   "scenario": "noindex left from staging",
+   "expected": [
+    "seo"
+   ],
+   "found": [
+    "seo"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 26
+  },
+  {
+   "scenario": "image without alt, field without label, empty link",
+   "expected": [
+    "access"
+   ],
+   "found": [
+    "access"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 43
+  },
+  {
+   "scenario": "password form sent with GET",
+   "expected": [
+    "forms"
+   ],
+   "found": [
+    "forms"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 45
+  },
+  {
+   "scenario": "login form over plain HTTP",
+   "expected": [
+    "forms",
+    "http"
+   ],
+   "found": [
+    "forms",
+    "http"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 4
+  },
+  {
+   "scenario": "five render-blocking scripts",
+   "expected": [
+    "weight"
+   ],
+   "found": [
+    "weight"
+   ],
+   "missed": [],
+   "false_alarms": [],
+   "ms": 52
+  }
+ ]
+}

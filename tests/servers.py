@@ -11,21 +11,39 @@ SECURE = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'
           "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
           "Strict-Transport-Security": "max-age=31536000", "Content-Type": "text/html; charset=utf-8"}
 
-LINKS_OK = b'<html><body><a href="/secure">a</a> <a href="/about">b</a> <img src="/logo.png"></body></html>'
-LINKS_BROKEN = (b'<html><body><a href="/secure">ok</a> <a href="/gone">gone</a> '
-                b'<link rel="stylesheet" href="/old.css"><a href="https://example.invalid/x">ext</a>'
-                b'<a href="#top">anchor</a> <a href="mailto:a@b.c">mail</a></body></html>')
+
+def page(body: str, title: str = "SiteDoctor test page", head: str = "") -> bytes:
+    """A complete page with no planted page problems; scenarios add exactly one fault on top."""
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title>'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<meta name="description" content="A page served by the SiteDoctor test server, with no planted page problems.">'
+            + head + '</head><body><h1>' + title + '</h1>' + body + '</body></html>').encode()
+
+
+LINKS_OK = page('<a href="/secure">a</a> <a href="/about">b</a> <img src="/logo.png" alt="logo">')
+LINKS_BROKEN = page('<a href="/secure">ok</a> <a href="/gone">gone</a> '
+                    '<link rel="stylesheet" href="/old.css"><a href="https://example.invalid/x">ext</a>'
+                    '<a href="#top">anchor</a> <a href="mailto:a@b.c">mail</a>')
+NO_SEARCH_BASICS = (b'<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width">'
+                    b'</head><body><p>No title, no description, no main heading.</p></body></html>')
+ACCESS_FAULTS = page('<img src="/logo.png"><form><input name="q" placeholder="Search"><button>Go</button></form>'
+                     '<a href="/secure"><svg aria-hidden="true"></svg></a>')
+NOINDEX = page("<p>left over from staging</p>", head='<meta name="robots" content="noindex, nofollow">')
+LOGIN = page('<form method="{m}"><label>User <input name="user"></label>'
+             '<label>Password <input type="password" name="pw"></label><button>Sign in</button></form>')
+HEAVY = page("<p>five render-blocking scripts</p>", head="".join(f'<script src="/js/{i}.js"></script>' for i in range(5)))
+JS = {"Content-Type": "application/javascript"}
 
 # path -> (status, headers, body)
 ROUTES = {
     "/": (200, {"Content-Type": "text/plain"}, b"ok"),
-    "/secure": (200, SECURE, b"<html><body>fine</body></html>"),
-    "/about": (200, SECURE, b"<html><body>about</body></html>"),
+    "/secure": (200, SECURE, page("fine")),
+    "/about": (200, SECURE, page("about")),
     "/logo.png": (200, {"Content-Type": "image/png"}, b"\x89PNG"),
     "/site-ok": (200, SECURE, LINKS_OK),
     "/site-broken-links": (200, SECURE, LINKS_BROKEN),
-    "/leaky": (200, {**SECURE, "X-Powered-By": "PHP/7.4.3", "Server": "nginx/1.18.0"}, b"x"),
-    "/bare": (200, {"Content-Type": "text/html"}, b"<html></html>"),
+    "/leaky": (200, {**SECURE, "X-Powered-By": "PHP/7.4.3", "Server": "nginx/1.18.0"}, page("x")),
+    "/bare": (200, {"Content-Type": "text/html"}, page("bare")),
     "/old": (301, {"Location": "/"}, b""),
     "/loop-a": (302, {"Location": "/loop-b"}, b""),
     "/loop-b": (302, {"Location": "/loop-a"}, b""),
@@ -34,8 +52,16 @@ ROUTES = {
     "/to-metadata": (302, {"Location": "http://169.254.169.254/latest/meta-data/"}, b""),
     "/to-ftp": (302, {"Location": "ftp://example.com/file"}, b""),
     "/hostile": (200, {**SECURE, "Server": 'nginx/1.0 <img src=x onerror="document.title=\'pwned\'">',
-                       "X-Powered-By": "PHP/8 | injected\\n# heading"}, b"<html></html>"),
+                       "X-Powered-By": "PHP/8 | injected\\n# heading"}, page("hostile")),
+    "/page-search": (200, SECURE, NO_SEARCH_BASICS),
+    "/page-access": (200, SECURE, ACCESS_FAULTS),
+    "/page-noindex": (200, SECURE, NOINDEX),
+    "/login-get": (200, SECURE, LOGIN.replace(b"{m}", b"get")),
+    "/login-post": (200, SECURE, LOGIN.replace(b"{m}", b"post")),
+    "/page-heavy": (200, SECURE, HEAVY),
 }
+for i in range(5):
+    ROUTES[f"/js/{i}.js"] = (200, JS, b"void 0;")
 for i in range(8):
     ROUTES[f"/hop{i}"] = (302, {"Location": f"/hop{i + 1}"}, b"")
 

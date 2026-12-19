@@ -1,0 +1,275 @@
+{
+ "target": "https://localhost:56991/",
+ "checked": "2026-12-19 10:04 UTC",
+ "overall": "fail",
+ "findings": [
+  {
+   "check": "dns",
+   "status": "ok",
+   "summary": "localhost → 127.0.0.1, ::1",
+   "data": {
+    "ipv4": [
+     "127.0.0.1"
+    ],
+    "ipv6": [
+     "::1"
+    ],
+    "ms": 2
+   }
+  },
+  {
+   "check": "tcp",
+   "status": "ok",
+   "summary": "connected to localhost:56991 in 1 ms",
+   "data": {
+    "ms": 1
+   }
+  },
+  {
+   "check": "tls",
+   "status": "ok",
+   "summary": "TLSv1.3, issuer SiteDoctor Test, expires in 199 days",
+   "data": {
+    "version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "days_left": 199,
+    "not_after": "Jul  7 10:04:41 2027 GMT",
+    "issuer": "SiteDoctor Test",
+    "names": [
+     "localhost"
+    ]
+   }
+  },
+  {
+   "check": "http",
+   "status": "ok",
+   "summary": "200",
+   "data": {
+    "chain": [
+     {
+      "url": "https://localhost:56991/",
+      "status": 200,
+      "location": null
+     }
+    ],
+    "final_url": "https://localhost:56991/",
+    "status": 200,
+    "headers": {
+     "server": "BaseHTTP/0.6 Python/3.14.0",
+     "date": "Sat, 19 Dec 2026 10:04:41 GMT",
+     "content-type": "text/html; charset=utf-8",
+     "x-powered-by": "PHP/7.4.3",
+     "content-length": "1197"
+    }
+   }
+  },
+  {
+   "check": "hsts",
+   "status": "fail",
+   "summary": "Strict-Transport-Security missing: browsers may still try plain HTTP",
+   "data": {
+    "strict-transport-security": null
+   }
+  },
+  {
+   "check": "csp",
+   "status": "warn",
+   "summary": "Content-Security-Policy missing: no second line of defence against XSS",
+   "data": {
+    "content-security-policy": null
+   }
+  },
+  {
+   "check": "nosniff",
+   "status": "warn",
+   "summary": "X-Content-Type-Options: nosniff missing",
+   "data": {
+    "x-content-type-options": null
+   }
+  },
+  {
+   "check": "framing",
+   "status": "warn",
+   "summary": "no X-Frame-Options or CSP frame-ancestors: the page can be framed (clickjacking)",
+   "data": {
+    "x-frame-options": null,
+    "csp frame-ancestors": null
+   }
+  },
+  {
+   "check": "referrer",
+   "status": "warn",
+   "summary": "Referrer-Policy missing",
+   "data": {
+    "referrer-policy": null
+   }
+  },
+  {
+   "check": "disclosure",
+   "status": "warn",
+   "summary": "X-Powered-By reveals the stack: PHP/7.4.3",
+   "data": {}
+  },
+  {
+   "check": "disclosure",
+   "status": "info",
+   "summary": "Server header shows a version: BaseHTTP/0.6 Python/3.14.0",
+   "data": {}
+  },
+  {
+   "check": "seo",
+   "status": "warn",
+   "summary": "no <title>: search results and browser tabs show only the address; no meta description: search engines choose a snippet themselves; 2 more",
+   "data": {
+    "title": "",
+    "description_chars": 0,
+    "h1": 2,
+    "robots": "noindex",
+    "issues": [
+     {
+      "code": "seo.title_missing",
+      "status": "warn",
+      "text": "no <title>: search results and browser tabs show only the address"
+     },
+     {
+      "code": "seo.description_missing",
+      "status": "warn",
+      "text": "no meta description: search engines choose a snippet themselves"
+     },
+     {
+      "code": "seo.noindex",
+      "status": "warn",
+      "text": "robots meta says noindex: search engines are told not to list this page"
+     },
+     {
+      "code": "seo.h1_many",
+      "status": "info",
+      "text": "2 <h1> headings; one main heading is clearer"
+     }
+    ]
+   }
+  },
+  {
+   "check": "access",
+   "status": "warn",
+   "summary": "<html> has no lang: screen readers have to guess the language (WCAG 3.1.1); 3 image(s) without alt text (WCAG 1.1.1); 3 more",
+   "data": {
+    "images": 3,
+    "fields": 4,
+    "note": "static checks of one page, not a WCAG audit",
+    "issues": [
+     {
+      "code": "access.lang_missing",
+      "status": "warn",
+      "text": "<html> has no lang: screen readers have to guess the language (WCAG 3.1.1)"
+     },
+     {
+      "code": "access.img_alt",
+      "status": "warn",
+      "text": "3 image(s) without alt text (WCAG 1.1.1)",
+      "examples": [
+       "/img/logo.png",
+       "/img/rye.png",
+       "/img/croissant.png"
+      ]
+     },
+     {
+      "code": "access.field_label",
+      "status": "warn",
+      "text": "4 form field(s) without a label (WCAG 1.3.1); a placeholder is not a label",
+      "examples": [
+       "q",
+       "user",
+       "password",
+       "email"
+      ]
+     },
+     {
+      "code": "access.unnamed_control",
+      "status": "warn",
+      "text": "2 link(s) or button(s) without readable text (WCAG 2.4.4)",
+      "examples": [
+       "/",
+       "/cart"
+      ]
+     },
+     {
+      "code": "access.zoom_blocked",
+      "status": "warn",
+      "text": "the viewport blocks zooming: people who need larger text cannot zoom (WCAG 1.4.4)"
+     }
+    ]
+   }
+  },
+  {
+   "check": "forms",
+   "status": "warn",
+   "summary": "a form with a password uses GET: the password ends up in the address and in server logs",
+   "data": {
+    "forms": 3,
+    "with_password": 1,
+    "issues": [
+     {
+      "code": "forms.password_get",
+      "status": "warn",
+      "text": "a form with a password uses GET: the password ends up in the address and in server logs"
+     }
+    ]
+   }
+  },
+  {
+   "check": "weight",
+   "status": "warn",
+   "summary": "HTML 1 KB · 5 scripts · 0 stylesheets · 3 images; 5 script(s) in <head> without async or defer delay the first paint",
+   "data": {
+    "html_bytes": 1197,
+    "scripts": 5,
+    "stylesheets": 0,
+    "images": 3,
+    "issues": [
+     {
+      "code": "weight.blocking_scripts",
+      "status": "warn",
+      "text": "5 script(s) in <head> without async or defer delay the first paint",
+      "examples": [
+       "/js/jquery.js",
+       "/js/slider.js",
+       "/js/cart.js",
+       "/js/analytics-placeholder.js",
+       "/js/chat.js"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "check": "links",
+   "status": "warn",
+   "summary": "1 of 11 links broken: /old-offer (404)",
+   "data": {
+    "checked": 11,
+    "found": 11,
+    "external_skipped": 0,
+    "broken": [
+     {
+      "url": "https://localhost:56991/old-offer",
+      "status": 404
+     }
+    ],
+    "stopped_at_time_limit": false
+   }
+  },
+  {
+   "check": "latency",
+   "status": "ok",
+   "summary": "median 5 ms over 3/3 runs (min 5, max 5)",
+   "data": {
+    "runs": 3,
+    "ok_runs": 3,
+    "median_ms": 5,
+    "min_ms": 5,
+    "max_ms": 5
+   }
+  }
+ ]
+}

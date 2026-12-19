@@ -40,3 +40,14 @@ the page were working in 0.2.0.
 - `script-src 'unsafe-inline'` in the page CSP, because the page is one file with an inline script.
 - The automated commit review of 0.2.1 did not run (the service returned HTTP 429). No second independent
   review of 0.2.1 has been done yet.
+
+## 0.3 (2026-12-19): page checks
+
+- Page checks read the HTML already downloaded (1 MB cap); they make no request of their own.
+- Text taken from the page (image addresses, field names, the title) is escaped in the web page (`esc`),
+  in Markdown (`_md`) and stays plain data in JSON. `tests/test_history.py` and `tests/e2e/page_checks.cjs`
+  check that no markup from the site is rendered.
+- A self-review found that a page with tens of thousands of unclosed links would have made the link-text rule
+  copy text into every open link (time growing with the square of the page size; found by reading the code,
+  not measured). Fixed: an open `<a>` is closed when the next one starts, nesting is capped at 8 and only a
+  yes/no "has text" is kept. Regression test: `test_hostile_page_stays_fast` (about 1 MB in 1.06 s on 2026-12-19).
