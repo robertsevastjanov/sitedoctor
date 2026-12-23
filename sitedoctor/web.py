@@ -11,7 +11,7 @@ not be able to use SiteDoctor to probe anything.
   sample is a server of our own with a rule of its own (see sample.py); no address can be passed to it.
 - At most 2 diagnoses at once; idle connections are closed after 15 s; nothing is logged.
 - After Cancel, or when the tab is closed, no new connection is made to the site.
-- The page runs only its own two files (no inline script or style) and builds text nodes, never markup, from
+- The page runs only its own files (no inline script or style) and builds text nodes, never markup, from
   what a site sends.
 This is a design review by the author and an AI reviewer, not a certification.
 """
@@ -27,17 +27,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
-from . import advice, report
+from . import advice, report, site
 from .checks import Finding
 from .cli import iter_diagnose
-from .links import try_path
+from .crawl import iter_site
+from .links import own_path, try_path
 from .safety import LOCAL_ALLOWED, PUBLIC_ONLY, NetworkPolicy, UnsafeTarget
 from .sample import NOTE, Sample
 
 STATIC = files("sitedoctor").joinpath("static")
 FILES = {path: (STATIC.joinpath(name).read_bytes(), kind) for path, name, kind in (
     ("/", "index.html", "text/html; charset=utf-8"), ("/app.css", "app.css", "text/css; charset=utf-8"),
-    ("/app.js", "app.js", "text/javascript; charset=utf-8"), ("/icon.svg", "icon.svg", "image/svg+xml"),
+    ("/app.js", "app.js", "text/javascript; charset=utf-8"), ("/site.js", "site.js", "text/javascript; charset=utf-8"),
+    ("/find.js", "find.js", "text/javascript; charset=utf-8"), ("/icon.svg", "icon.svg", "image/svg+xml"),
     ("/dots.svg", "dots.svg", "image/svg+xml"))}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -80,6 +82,20 @@ def answer(body: dict) -> dict:
     return {**view, "report": {**now, "overall": report.overall(findings)},
             "files": {"md": report.to_markdown(*given), "json": report.to_json(*given),
                       "csv": report.to_csv(now["target"], view["rows"], now["checked"])}}
+
+
+def site_answer(body: dict) -> dict:
+    """The same for a whole site: {"site": record, "earlier": record or nothing, "sample": true}."""
+    if not isinstance(body, dict):
+        raise ValueError("this is not a SiteDoctor site report")
+    now = site.read_site(body.get("site"))
+    now["checked"] = now["checked"] or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now["note"] = NOTE if body.get("sample") is True else now["note"]
+    earlier = site.read_site(body["earlier"]) if body.get("earlier") else None
+    return {**site.view(now, earlier), "record": now}
+
+
+ANSWERS = {"/api/report": answer, "/api/site-report": site_answer}
 
 
 def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: Sample | None = None):
@@ -149,7 +165,7 @@ def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: 
             sent = 0
             try:
                 for f in findings:
-                    self._line(asdict(f))
+                    self._line(f if isinstance(f, dict) else asdict(f))
                     sent += 1
             except (BrokenPipeError, ConnectionResetError):
                 pass  # cancelled
@@ -166,7 +182,8 @@ def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: 
             if path.path in page_files:
                 body, kind = page_files[path.path]
                 return self._send(200, body, kind, Content_Security_Policy=CSP, Referrer_Policy="no-referrer")
-            work = {"/api/diagnose": self._diagnose, "/api/sample": self._sample, "/api/path": self._path}.get(path.path)
+            work = {"/api/diagnose": self._diagnose, "/api/sample": self._sample, "/api/path": self._path,
+                    "/api/site": self._site, "/api/sample-site": self._sample_site}.get(path.path)
             if not work:
                 return self._plain(404, "not found")
             if self._refused():
@@ -186,12 +203,23 @@ def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: 
                 return self._stream(diagnose(target, allow_private=allow_private))
             self._stream(iter_diagnose(target, policy=self._guarded(rules)))
 
-        def _sample(self, query: dict):
-            """Takes a version, never an address."""
+        def _site(self, query: dict):
+            self._stream(iter_site(query.get("url", ""), policy=self._guarded(rules)))
+
+        def _sample_site(self, query: dict):
             try:
                 with sample.serving(query.get("version", "before")) as s:
-                    self._stream(iter_diagnose(s.url, runs=3, context=s.context, policy=self._guarded(s.policy)),
-                                 X_SiteDoctor_Target=s.url)
+                    self._stream(iter_site(s.url, context=s.context, policy=self._guarded(s.policy), pause_s=0), X_SiteDoctor_Target=s.url)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+
+        def _sample(self, query: dict):
+            """Takes a version and a path of the shop, never an address: the sample's rule reaches its own server only."""
+            try:
+                with sample.serving(query.get("version", "before")) as s:
+                    page = s.url.rstrip("/") + own_path(query.get("path") or "/")
+                    self._stream(iter_diagnose(page, runs=3, context=s.context, policy=self._guarded(s.policy)),
+                                 X_SiteDoctor_Target=page)
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
 
@@ -210,7 +238,8 @@ def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: 
         def do_POST(self):  # noqa: N802
             if self.headers.get("Host") not in allowed_hosts:
                 return self._plain(403, "wrong host")
-            if urlsplit(self.path).path != "/api/report":
+            work = ANSWERS.get(urlsplit(self.path).path)
+            if not work:
                 return self._plain(404, "not found")
             if self._refused():
                 return
@@ -218,7 +247,7 @@ def make_handler(port: int, diagnose=None, allow_private: bool = False, sample: 
             if not length.isdigit() or int(length) > MAX_POST:
                 return self._json(413, {"error": "the report is too large"})
             try:
-                self._json(200, answer(json.loads(self.rfile.read(int(length)))))
+                self._json(200, work(json.loads(self.rfile.read(int(length)))))
             except (ValueError, RecursionError) as exc:  # also json.JSONDecodeError and UnicodeDecodeError
                 known = type(exc) is ValueError
                 self._json(400, {"error": str(exc) if known else "this is not a SiteDoctor JSON report"})

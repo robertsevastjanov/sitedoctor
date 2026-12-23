@@ -140,9 +140,9 @@ def api(port, path):
     return status, headers, [json.loads(line) for line in body.splitlines()]
 
 
-def post(port, body, headers=OURS):
+def post(port, body, headers=OURS, path="/api/report"):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    c.request("POST", "/api/report", body=body if isinstance(body, (str, bytes)) else json.dumps(body),
+    c.request("POST", path, body=body if isinstance(body, (str, bytes)) else json.dumps(body),
               headers={"Host": f"127.0.0.1:{port}", **headers})
     r = c.getresponse()
     text = r.read().decode()
@@ -154,7 +154,7 @@ def test_page_runs_only_its_own_files(web):
     policy = headers["Content-Security-Policy"]
     assert "script-src 'self'" in policy and "unsafe" not in policy and "http" not in policy
     assert "<style" not in body and " style=" not in body and " on" + "click" not in body
-    assert not re.findall(r"<script(?! src=\"/app.js\" defer></script>)", body)
+    assert not re.findall(r"<script(?! src=\"/(?:app|site|find).js\" defer></script>)", body)
     for path, kind in (("/app.js", "text/javascript"), ("/app.css", "text/css"), ("/icon.svg", "image/svg+xml"), ("/dots.svg", "image/svg+xml")):
         status, headers, _ = get(web, path)
         assert status == 200 and headers["Content-Type"].startswith(kind) and headers["X-Content-Type-Options"] == "nosniff"
@@ -162,8 +162,9 @@ def test_page_runs_only_its_own_files(web):
         assert get(web, path, headers=OURS)[0] == 404
 
 
-def test_page_script_never_writes_markup():
-    script = STATIC.joinpath("app.js").read_text()
+@pytest.mark.parametrize("name", ["app.js", "site.js", "find.js"])
+def test_page_script_never_writes_markup(name):
+    script = STATIC.joinpath(name).read_text()
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|eval\(|new Function", script)
     assert "https://" not in re.sub(r'"https://" \+', "", script)  # nothing is loaded from elsewhere
 
@@ -188,6 +189,8 @@ def test_typed_private_addresses_are_refused_also_while_the_sample_runs(real, ad
     address = address.format(port=shop.shop.server_address[1])
     _, _, lines = api(port, "/api/diagnose?url=" + quote(address, safe=""))
     assert lines[-1]["check"] == "target" and lines[-1]["status"] == "fail" and "private or local" in lines[-1]["summary"]
+    _, _, lines = api(port, "/api/site?url=" + quote(address, safe=""))
+    assert len(lines) == 1 and lines[0]["check"] == "input" and "does not open" in lines[0]["summary"]
     status, _, tested = api(port, f"/api/path?url={quote(address, safe='')}&path=/about")
     assert status == 200 and not tested[0]["ok"] and tested[0]["blocked"] and tested[0]["status"] is None
     assert shop.shop.requests == asked  # not one request reached the server
@@ -256,6 +259,59 @@ def test_cancel_stops_new_connections():
         seen = len(asked)
         time.sleep(0.8)
         assert seen <= 3 and len(asked) == seen  # without the rule: five scripts and seven measurements
+    finally:
+        server.shutdown()
+        slow.shutdown()
+
+
+def test_the_sample_site_is_read_and_answered(real):
+    port, shop = real
+    status, headers, lines = api(port, "/api/sample-site?version=before")
+    assert status == 200 and headers["X-SiteDoctor-Target"] == shop.url and lines[0]["last"] is None and lines[1]["last"]["via"] == "start"
+    status, v = post(port, {"site": lines[-1]["site"], "sample": True}, path="/api/site-report")
+    assert status == 200 and len(v["pages"]) == 14 and v["note"] == NOTE and set(v["files"]) == {"md", "csv", "pages", "xml", "json"}
+    _, _, lines = api(port, "/api/sample-site?version=after")
+    assert post(port, {"site": lines[-1]["site"], "earlier": v["record"], "sample": True}, path="/api/site-report")[1]["changes"]["fixed"]
+    assert api(port, "/api/sample-site?version=x")[0] == 400 and get(port, "/api/sample-site")[0] == 403 and get(port, "/api/site?url=x")[0] == 403
+    assert post(port, {"site": {"format": 1}}, path="/api/site-report") == (400, {"error": "this is not a SiteDoctor site report"})
+    assert post(port, {"site": v["record"]}, headers={}, path="/api/site-report")[0] == 403
+
+
+def test_one_page_of_the_sample_alone(real):
+    port, shop = real
+    _, headers, lines = api(port, "/api/sample?version=before&path=/bread/rye")
+    assert headers["X-SiteDoctor-Target"] == shop.url + "bread/rye" and lines[-1]["check"] == "latency"
+    for path in ("//evil.example/", "/\\evil.example", "https://evil.example/", "bread", "/a%0d%0aHost:x"):
+        assert api(port, "/api/sample?version=before&path=" + (path if "%" in path else quote(path, safe="")))[0] == 400
+
+
+def test_cancel_stops_the_reading_of_a_site():
+    asked = []
+
+    class Endless(servers.Handler):
+        def do_GET(self):  # noqa: N802
+            asked.append(self.path)
+            time.sleep(0.05)
+            body = b"".join(b'<a href="%s/%d">x</a>' % (self.path.rstrip("/").encode(), i) for i in range(9))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html" if "." not in self.path else "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    slow = servers.QuietServer(("127.0.0.1", 0), Endless)
+    servers.serve(slow)
+    server, port = start(allow_private=True)
+    try:
+        c = socket.create_connection(("127.0.0.1", port), timeout=5)
+        target = quote(f"http://127.0.0.1:{slow.server_address[1]}/", safe="")
+        c.sendall(f"GET /api/site?url={target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-SiteDoctor: 1\r\n\r\n".encode())
+        while len(asked) < 6:
+            time.sleep(0.01)
+        c.close()
+        time.sleep(0.5)
+        seen = len(asked)
+        time.sleep(0.8)
+        assert len(asked) == seen <= 9
     finally:
         server.shutdown()
         slow.shutdown()

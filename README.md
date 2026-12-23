@@ -3,7 +3,8 @@
 A local website diagnostic tool. You give it an address; it follows the request the way a browser would
 (name lookup, connection, certificate, server answer, security headers, the page itself, speed) and tells you
 where it fails, why that matters, and what to fix. It runs on your own computer and contacts only the site you
-enter. Two runs can be compared, so a repair shows up as a list of fixed problems.
+enter. It can also read the whole site: broken links, redirects in a row, repeated titles, pages no link leads to.
+Two runs can be compared, so a repair shows up as a list of fixed problems.
 
 ![A broken link on the sample shop, and the proposed address after a real test](examples/screenshots/2026-12-23-desktop-paths.png)
 
@@ -23,6 +24,7 @@ Command line options:
 
     python3 -m sitedoctor example.com --runs 7 --md report.md --json report.json --csv problems.csv --prom report.prom
     python3 -m sitedoctor http://192.168.1.10 --allow-private    # a server on your own network
+    python3 -m sitedoctor site example.com --pages 50 --md site.md --csv places.csv --pages-csv pages.csv --sitemap sitemap.xml
 
 Exit code 0 means no problems, 1 warnings, 2 a failure, so the command can run from cron or CI.
 `--prom` writes the Prometheus text format for node_exporter's textfile collector.
@@ -35,10 +37,17 @@ Exit code 0 means no problems, 1 warnings, 2 a failure, so the command can run f
 3. **Paths**: what happens now and what should happen. Ready text for nginx, Apache, `_headers` or the HTML. For a
    broken link SiteDoctor proposes the most similar working address of the same page; **Test path** really requests
    it. A solid line was requested, a dashed line is only a proposal.
-4. **Compare**: check again and see what is fixed, new and still open.
-5. **Report**: Markdown, JSON and CSV files, and a sheet for printing.
+4. **Site**: reads the whole site and shows its pages by their distance from the start, the problems, and for each
+   place the evidence, the page with the link and the closest working page. From here one page can be checked alone.
+5. **Compare**: check again and see what is fixed, new and still open.
+6. **Report**: Markdown, JSON and CSV files, and a sheet for printing, about the page or about the whole site (with a
+   ready `sitemap.xml`).
+
+**Search** (Cmd+K or Ctrl+K) finds problems, pages, steps and the actions of the current screen.
 
 The fragment of the page is drawn from its own title, heading and link texts. It is not a screenshot.
+
+![The whole sample shop: pages by distance, problems, one broken link with its repair](examples/screenshots/2026-12-23-desktop-site.png)
 
 ![The problems of the sample shop](examples/screenshots/2026-12-23-desktop-problems.png)
 
@@ -73,6 +82,22 @@ names the WCAG 2.2 success criterion it relates to. The limits are my own choice
 description 50 to 160 (both only `info`), HTML over 500 KB, four or more blocking scripts (one to three is `info`).
 `alt=""` is accepted, because it is the correct way to mark a decorative image; a `placeholder` is not accepted
 as a label.
+
+### The whole site (0.4)
+
+One request after another with a pause of 0.15 s, on the same host only, at most 50 pages, 200 requests and 90 seconds
+(the command line can go to 500 pages). `robots.txt` is obeyed, also `Crawl-delay`; without a usable answer about the
+rules only the first page is read. Files are asked for, not downloaded.
+
+| Severity | What is named |
+|---|---|
+| Failure | broken links (with the words people click and the closest page), pages the server cannot show, redirects in a circle, files over plain HTTP on a secure page |
+| Warning | two or more redirects in a row, pages with the same title, a sitemap that lists errors, redirects or `noindex` pages, pages no link leads to, answers over 1 s, a canonical address that does not open; every warning of the page checks |
+| Note | links through one redirect, the same description, pages more than 3 clicks away, no sitemap, pages missing from it |
+
+What it does not claim: a way that was cut short names no page as "not linked"; an answer 401, 403 or 429 is reported as
+closed to SiteDoctor and not as broken; links that JavaScript adds are not seen. Tried on two real sites on 2026-12-23,
+both small and both my own; not yet on a large one.
 
 ### Compare two runs
 
@@ -129,12 +154,14 @@ flowchart LR
 - `sitedoctor/links.py` parses the page with `html.parser`, checks same-site links within a time budget, proposes
   the most similar working link and tests one proposed path.
 - `sitedoctor/page.py` page checks in one `html.parser` pass over the downloaded HTML (0.3).
+- `sitedoctor/crawl.py` reads a whole site: order, limits, robots.txt, sitemap. It records and does not judge.
+- `sitedoctor/site.py` turns that record into problems, tables and files, and checks a saved record before use.
 - `sitedoctor/history.py` compares two JSON reports by stable keys (0.3).
 - `sitedoctor/advice.py` one row per problem: stage, evidence, reason, change and the exact text to copy.
-- `sitedoctor/sample.py` the sample shop and its own network rule.
+- `sitedoctor/sample.py` and `shop.py` the sample shop and its own network rule.
 - `sitedoctor/report.py` Markdown, JSON, CSV and Prometheus output with escaping of site-controlled text, and the
   reader for saved JSON reports.
-- `sitedoctor/web.py` and `static/` the local web page (`index.html`, `app.css`, `app.js`). No framework and no
+- `sitedoctor/web.py` and `static/` the local web page (`index.html`, `app.css`, `app.js`, `site.js`, `find.js`). No framework and no
   build step.
 
 ## Security model
@@ -170,14 +197,14 @@ review, not a certification. Details and remaining limits: [docs/SECURITY.md](do
     .venv/bin/pip install -r requirements-dev.txt
     .venv/bin/python -m pytest
 
-196 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
+244 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
 `openssl`, so `openssl` must be on the PATH. They cover trusted, untrusted and expiring certificates,
 redirects and loops, 404, closed ports, DNS failure, broken links, private-address refusal, redirects into
 the private network, slow servers, hostile header values, origin checks, the concurrency limit, each page rule
 (including the cases that must not be reported), the comparison of two runs, the text for every problem, the sample
 shop, the path test, saved reports and Cancel.
 
-The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 170 checks: keyboard, copied text,
+The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 230 checks: keyboard, copied text,
 downloads, print view, error states, no sideways scroll. It starts its own local servers:
 
     PLAYWRIGHT=/path/to/node_modules/playwright PYTHON=.venv/bin/python node tests/e2e/workflow.cjs

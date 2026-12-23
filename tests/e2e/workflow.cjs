@@ -238,6 +238,84 @@ const equal = (got, want, text) => ok(got === want, got === want ? text : `${tex
     await l.close();
   }
 
+  // the whole site and the search field, in both sizes
+  for (const [size, viewport] of SIZES) {
+    const is = (got, want, text) => equal(got, want, `${size}: ${text}`), yes = (v, text) => ok(v, `${size}: ${text}`);
+    const w = await open(size, viewport, at.public), { page, text, title } = w;
+    const save = async (id) => { await page.click("#as-" + id); const [d] = await Promise.all([page.waitForEvent("download"), page.click("#main")]); return [d.suggestedFilename(), readFileSync(await d.path(), "utf8")]; };
+    await page.click("#sample");
+    await title("17 problems");
+    await page.click('#tabs a[href="#site"]');
+    await title("The whole site");
+    await w.seen("site-1-plan");
+    await page.click("#main");
+    await title("14 pages, 8 with problems");
+    is(await page.locator(".groups button[id^=group-site], .groups button[id^=group-]:not(#group-all)").count(), 20, "twenty problems of the site");
+    is(await page.locator("#rows tr[data-key]").count(), 3, "three broken links");
+    const detail = size === "phone" ? ".more" : "#detail";
+    yes((await text(detail)).includes("Closest page: /offer") && (await text(detail)).includes("“Christmas offer”"), "the broken link names the closest page and the words people click");
+    await w.seen("site-2-broken");
+    await page.click("#group-all");
+    is(await page.locator("#rows tr[data-key]").count(), 14, "every page is in the table");
+    await page.click('.steps button[aria-label="/news, failure"]');
+    is(await page.getAttribute("#rows tr[aria-selected=true]", "data-key").then((u) => new URL(u).pathname), "/news", "a tile leads to its address");
+    await page.keyboard.press("Escape");
+    await page.click("#group-site\\.title_same");
+    await page.locator("#rows tr").first().click();
+    await page.keyboard.press("ArrowDown");
+    yes((await text("#bar .lead b")) === "Place 2 of 4", "the arrow keys move through the places");
+    await page.fill("#filter", "croissant");
+    is(await page.locator("#rows tr[data-key]").count(), 1, "the filter keeps what fits");
+    await page.fill("#filter", "");
+
+    // the search field: by key and by button, a thing at its place, an action, Esc
+    await page.keyboard.press("Escape");
+    await page.click("#find");
+    await page.keyboard.type("SOURDOUGH");
+    is(await text('#found [aria-selected="true"] span'), "/bread/sourdough", "the search finds a page");
+    await w.seen("find-1");
+    await page.keyboard.press("Enter");
+    is(await page.locator("dialog").count(), 0, "choosing closes the field");
+    is(await page.getAttribute("#rows tr[aria-selected=true]", "data-key").then((u) => new URL(u).pathname), "/bread/sourdough", "and opens the page in the table");
+    await page.focus("#filter");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    await page.keyboard.type("zzzz");
+    yes((await text("#found")).includes("Nothing fits"), "a search without a result says so");
+    await page.keyboard.press("Escape");
+    is(await page.evaluate(() => document.activeElement.id), "filter", "Esc gives the focus back");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    await page.keyboard.type("repaired shop");
+    await page.keyboard.press("Enter");
+    await title("16 pages, 2 with problems");
+    yes((await text(".groups")).includes("was 2") && (await text(".fixed")).includes("Broken links"), "the second reading says what was repaired");
+    await w.seen("site-3-repaired");
+
+    // the report about the site and its files
+    await page.click("#main");
+    yes((await text(".paper")).includes("16 pages read, 14 without"), "the paper is about the site");
+    const [md, mdText] = await save("md"), [csv, csvText] = await save("csv"), [, pagesText] = await save("pages"), [xml, xmlText] = await save("xml"), [json, jsonText] = await save("json");
+    yes(md.endsWith("-site.md") && mdText.includes("Fixed: Broken links") && csv.endsWith("-site.csv") && csvText.startsWith("\ufeff") && pagesText.split("\n").length >= 17, "Markdown and both tables are saved");
+    yes(xml === "sitemap.xml" && xmlText.split("<loc>").length === 17, "a sitemap of sixteen pages is saved");
+    await w.seen("site-4-report");
+    await page.click("#seg-page");
+    yes((await text(".paper")).includes("17 problems"), "the report of the one page is still there");
+
+    // one page of the site alone, and the saved record opened again
+    await page.click('#tabs a[href="#site"]');
+    await page.locator(size === "phone" ? ".more #alone" : "#detail #alone").click();
+    await w.ready();
+    await title("1 problem");
+    await w.close();
+    const again = await open(size, viewport, at.public);
+    await again.file(json, jsonText);
+    await again.title("16 pages, 2 with problems");
+    await again.page.reload();
+    await again.title("16 pages, 2 with problems");
+    await again.page.click('#tabs a[href="#report"]');
+    await again.title("Report");
+    await again.close();
+  }
+
   const w = await open("desktop", SIZES[0][1], at.public);
   python.stdin.write("stop\n");
   await said.next();

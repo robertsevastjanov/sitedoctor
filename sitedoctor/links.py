@@ -145,15 +145,21 @@ def check_links(url: str, html: str, limit: int = 40, timeout: float = 5, contex
     return Finding("links", "ok", f"all {data['checked']} same-site links work{note}", data)
 
 
-def try_path(page_url: str, path: str, timeout: float = 10, context=None, policy: NetworkPolicy = PUBLIC_ONLY) -> dict:
-    """Really request a proposed address on the site of `page_url`, under the same rules as every other request.
-    Raises ValueError, before any traffic, for anything that is not a plain path on that site."""
-    base = urlsplit(normalise_url(page_url))
+def own_path(path: str) -> str:
+    """A plain path on the site, or a ValueError with a readable sentence."""
     path = (path or "").strip()
     if not path.startswith("/") or path.startswith(("//", "/\\")):
         raise ValueError("enter a path on the same site: it starts with one /")
     if len(path) > MAX_URL or any(ord(c) < 32 or ord(c) == 127 for c in path):
         raise ValueError("the path is too long or contains control characters")
+    return path
+
+
+def try_path(page_url: str, path: str, timeout: float = 10, context=None, policy: NetworkPolicy = PUBLIC_ONLY) -> dict:
+    """Really request a proposed address on the site of `page_url`, under the same rules as every other request.
+    Raises ValueError, before any traffic, for anything that is not a plain path on that site."""
+    base = urlsplit(normalise_url(page_url))
+    path = own_path(path)
     url = f"{base.scheme}://{base.netloc}{path}"
     start = time.perf_counter()
     f = checks.check_http(url, timeout=timeout, context=context, policy=policy)

@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import quote, urljoin, urlsplit
 
+from . import __version__
 from .safety import PUBLIC_ONLY, NetworkPolicy, UnsafeTarget
 
 import os
@@ -130,7 +131,7 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 
 def _request(url: str, timeout: float, context: ssl.SSLContext | None = None,
-             policy: NetworkPolicy = PUBLIC_ONLY) -> tuple[int, dict, bytes]:
+             policy: NetworkPolicy = PUBLIC_ONLY, limit: int | None = None) -> tuple[int, dict, bytes]:
     """One GET, connected only to addresses the policy approved. `timeout` is a wall-clock limit for the whole
     request: a server that answers one byte at a time is cut off (security review 2026-12-16 measured 241 s
     for a single diagnosis without it). Raises OSError / HTTPException on failure."""
@@ -161,9 +162,9 @@ def _request(url: str, timeout: float, context: ssl.SSLContext | None = None,
     timer.daemon = True
     timer.start()
     try:
-        conn.request("GET", path, headers={"User-Agent": "SiteDoctor/0.2", "Accept": "*/*"})
+        conn.request("GET", path, headers={"User-Agent": f"SiteDoctor/{__version__}", "Accept": "*/*"})
         resp = conn.getresponse()
-        body = resp.read(MAX_BODY)
+        body = resp.read(MAX_BODY if limit is None else limit)
         if expired.is_set():
             raise TimeoutError(f"no complete answer within {timeout:g} s")
         return resp.status, {k.lower(): v for k, v in resp.getheaders()}, body

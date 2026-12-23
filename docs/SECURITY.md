@@ -55,14 +55,19 @@ the page were working in 0.2.0.
 
 Checked by the author's own tests only; there was no independent review of this part.
 
-- The page is three files without inline script or style, so its policy is `script-src 'self'; style-src 'self'`.
+- The page is five files without inline script or style, so its policy is `script-src 'self'; style-src 'self'`.
 - **Try sample** starts a shop on 127.0.0.1 and takes a version, never an address. Its rule (`sample.OneServer`) reaches
   that one port. For typed addresses nothing changed: `test_typed_private_addresses_are_refused_also_while_the_sample_runs`
   also types the address of the running sample and proves that not one request reaches it.
 - **Test path** accepts a path that starts with one `/` and requests it on the checked site, under the same policy.
 - A report opened from a file is untrusted input: only known fields are kept, at most 4 MB, and a CSV cell that starts
   like a formula is defused.
-- **Cancel** or closing the tab stops new connections to the site (`test_cancel_stops_new_connections`). The one request
+- **Site** opens addresses it finds on a site. Each one goes through the same policy as a typed address and must be on the
+  same host and port; a redirect to another host is named, not followed. Limits: 50 pages, 200 requests, 90 s, 5,000
+  addresses remembered, 5 variants after the question mark. A saved site record is untrusted input: 5,000 random changes
+  were either refused with a sentence or read (`test_a_changed_file_is_refused_or_read_and_never_breaks`).
+- **Cancel** or closing the tab stops new connections to the site (`test_cancel_stops_new_connections`,
+  `test_cancel_stops_the_reading_of_a_site`). The one request
   that is already open ends by itself or at its deadline.
 - The last result is kept in the session storage of the tab, so that a reload does not lose it. The browser removes it
   when the tab is closed.

@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from pathlib import Path
 
+from . import shop
 from .safety import NetworkPolicy, UnsafeTarget
 
 SHOP = Path(__file__).resolve().parent.parent / "examples" / "demo-shop"
@@ -28,16 +29,6 @@ VERSIONS = ("before", "after")
 NOTE = "Sample data: Demo Bakery, a fictional shop that SiteDoctor runs on this computer."
 HARDENED = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "strict-origin-when-cross-origin", "Strict-Transport-Security": "max-age=31536000"}
-
-
-def _page(title: str, text: str) -> bytes:
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + "</title>"
-            '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
-            "<body><h1>" + title + "</h1><p>" + text + "</p></body></html>").encode()
-
-
-PAGES = {"/about": _page("About Demo Bakery", "A fictional bakery."), "/cart": _page("Shopping cart", "The cart is empty."),
-         "/offer": _page("Christmas offer, Demo Bakery", "Rye bread and croissants for the holidays.")}
 
 
 class ShopHandler(BaseHTTPRequestHandler):
@@ -48,8 +39,12 @@ class ShopHandler(BaseHTTPRequestHandler):
         self.server.requests += 1
         if path == "/":
             self._send(200, "text/html; charset=utf-8", (SHOP / version / "index.html").read_bytes())
-        elif path in PAGES:
-            self._send(200, "text/html; charset=utf-8", PAGES[path])
+        elif path in self.server.pages(version):
+            status, kind, body = self.server.pages(version)[path]
+            if status in (301, 302):
+                self._send(status, "text/plain", body, Location=kind)
+            else:
+                self._send(status, kind, body)
         elif path.startswith("/js/") and path.endswith(".js"):
             self._send(200, "application/javascript", b"void 0;")
         elif path.startswith("/img/") and path.endswith(".png"):
@@ -57,10 +52,10 @@ class ShopHandler(BaseHTTPRequestHandler):
         else:
             self._send(404, "text/plain", b"not found")
 
-    def _send(self, status: int, kind: str, body: bytes):
+    def _send(self, status: int, kind: str, body: bytes, **more: str):
         extra = HARDENED if self.server.version == "after" else {"X-Powered-By": "PHP/7.4.3"}
         self.send_response(status)
-        for name, value in {"Content-Type": kind, **extra, "Content-Length": str(len(body))}.items():
+        for name, value in {"Content-Type": kind, **extra, **more, "Content-Length": str(len(body))}.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
@@ -74,7 +69,12 @@ class Shop(ThreadingHTTPServer):
 
     def __init__(self, address=("127.0.0.1", 0), version: str = "before"):
         super().__init__(address, ShopHandler)
-        self.version, self.requests = version, 0
+        self.version, self.requests, self.origin, self._pages = version, 0, f"http://localhost:{self.server_address[1]}", {}
+
+    def pages(self, version: str) -> dict:
+        if (version, self.origin) not in self._pages:
+            self._pages[version, self.origin] = shop.pages(version, self.origin)
+        return self._pages[version, self.origin]
 
     def handle_error(self, request, client_address):
         pass  # a connection that ends without a request is normal here: the check of the connection does just that
@@ -126,15 +126,16 @@ class Sample:
     def _start(self):
         if self.shop:
             return
-        shop, certificate = Shop(), make_certificate()
+        server, certificate = Shop(), make_certificate()
         if certificate:
             server_side, self.context = certificate
             # the handshake belongs to the thread of the connection: a silent client must not stop the others
-            shop.socket = server_side.wrap_socket(shop.socket, server_side=True, do_handshake_on_connect=False)
-        port = shop.server_address[1]
+            server.socket = server_side.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        port = server.server_address[1]
         self.url, self.policy = f"{'https' if certificate else 'http'}://localhost:{port}/", OneServer(port=port)
-        threading.Thread(target=shop.serve_forever, daemon=True).start()
-        self.shop = shop
+        server.origin = self.url.rstrip("/")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.shop = server
 
     @contextmanager
     def serving(self, version: str):

@@ -1,5 +1,5 @@
 "use strict";
-/* The working screens of SiteDoctor: check, problems, paths, compare, report.
+/* The working screens of SiteDoctor: check, problems, paths, compare, report (the whole site: site.js).
    No framework and no build step. Whatever a site sends (titles, link texts, headers) goes through h() into text
    nodes, never into markup. The texts and proposals come from the Python side (sitedoctor/advice.py). */
 
@@ -50,15 +50,17 @@ const S = {
   filter: { status: "all", stage: "", text: "" },
   mode: "map", item: 0, server: "nginx", typed: {}, tests: {}, testing: "",
   group: "all", format: "md",
+  site: null, siteSource: null, // answer of /api/site-report, and where it came from
+  group2: "", at: "", filter2: "", scope: "page", // on the site screen: the problem, the address; for the report: page or site
 };
 
 const busy = () => Boolean(S.run && !S.run.done);
 const rows = () => (S.now ? S.now.rows : []);
-const isSample = () => Boolean(S.now && S.now.report.note.startsWith("Sample data"));
+const isSample = () => Boolean(S.now ? S.now.report.note.startsWith("Sample data") : S.site?.note);
 const rowAt = () => rows().find((r) => r.key === S.key) || rows()[0];
 
 function keep() { // for a reload of this tab only; the browser drops it when the tab is closed
-  try { sessionStorage.setItem("sitedoctor", JSON.stringify({ now: S.now, earlier: S.earlier, source: S.source })); } catch { /* full or off */ }
+  try { sessionStorage.setItem("sitedoctor", JSON.stringify({ now: S.now, earlier: S.earlier, source: S.source, site: S.site, siteSource: S.siteSource, group2: S.group2, scope: S.scope })); } catch { /* full or off */ }
 }
 
 function restore() {
@@ -106,7 +108,7 @@ const sameAddress = (a, b) => {
 async function take(report, earlier, source) {
   const res = await call("/api/report", { method: "POST", body: JSON.stringify({ report, earlier, sample: source.kind === "sample" }) });
   S.now = await res.json();
-  Object.assign(S, { earlier, source, tests: {}, typed: {}, item: 0, group: "all", filter: { status: "all", stage: "", text: "" } });
+  Object.assign(S, { earlier, source, tests: {}, typed: {}, item: 0, group: "all", filter: { status: "all", stage: "", text: "" }, scope: "page" });
   S.key = S.now.rows.length ? S.now.rows[0].key : "";
   keep();
 }
@@ -119,7 +121,7 @@ async function check(source, address) {
   render();
   $("#main")?.focus();
   try {
-    const path = source.kind === "sample" ? `/api/sample?version=${source.version}` : `/api/diagnose?url=${encodeURIComponent(address)}`;
+    const path = source.kind === "sample" ? `/api/sample?version=${source.version}&path=${encodeURIComponent(source.path || "/")}` : `/api/diagnose?url=${encodeURIComponent(address)}`;
     const res = await call(path, { signal: run.abort.signal });
     run.target = res.headers.get("X-SiteDoctor-Target") || address;
     for await (const f of lines(res)) {
@@ -127,7 +129,7 @@ async function check(source, address) {
       run.findings.push(f);
       progress();
     }
-    const same = S.now && (source.kind === "sample" ? isSample() && source.version === "after" : sameAddress(S.now.report.target, run.target));
+    const same = S.now && (source.kind === "sample" ? isSample() && source.version === "after" && (S.source.path || "/") === (source.path || "/") : sameAddress(S.now.report.target, run.target));
     const before = same ? S.now.report : null; // the second run of the same page is compared with the first
     await take({ target: run.target, findings: run.findings }, before, source);
     run.took = performance.now() - run.began;
@@ -164,6 +166,12 @@ function openFile(done) {
 
 const openReport = () => openFile(async (data) => {
   const sample = String(data?.note || "").startsWith("Sample data");
+  if (data?.format) { // a whole site
+    await takeSite(data, null, sample ? { kind: "sample", version: "before" } : { kind: "file" });
+    S.run = null;
+    location.hash = "#site";
+    return;
+  }
   await take(data, null, sample ? { kind: "sample", version: "before" } : { kind: "file" });
   S.run = null;
   S.address = sample ? "" : S.now.report.target;
@@ -271,6 +279,8 @@ const sideButton = (text, sign, act, more = {}) => h("button", { type: "button",
 const lead = (sign, title, text) => h("div", { class: `lead ${sign.split(" ")[1] || ""}` }, icon(sign.split(" ")[0], 30), h("p", {}, h("b", {}, title), text && h("span", {}, text)));
 
 function busyBar() {
+  if (S.run.site) return [lead("fork", plural(S.run.met.filter((r) => r.kind === "page").length, "page") + " read", "Up to 50"), h("p", { class: "field still" }, S.run.target || "Demo Bakery, the sample"),
+    h("button", { type: "button", class: "main quiet", id: "main", onclick: () => S.run.abort.abort() }, icon("stop", 20), "Cancel")];
   const list = stages(S.run.findings, false), at = Math.max(0, list.findIndex((s) => s.state === "run"));
   return [lead("fork", `${list[at].name}`, `Step ${at + 1} of ${list.length}`),
     h("p", { class: "field still" }, S.run.target || S.now?.report.target || "Demo Bakery, the sample"),
@@ -309,7 +319,8 @@ const checkView = {
     if (S.run?.error) return S.run.cancelled ? "Check cancelled" : S.run.file ? "This file cannot be opened" : "This address was not checked";
     return S.now ? verdict()[0] : "Check a page";
   },
-  tools: () => !busy() && [S.now && sideButton("Try sample", "play", trySample, { class: "side dark", id: "sample" }),
+  tools: () => !busy() && [S.now && !S.run && !rows().some((r) => r.root && r.status === "fail") && sideButton("The whole site", "list", () => { location.hash = "#site"; }, { class: "side dark", id: "whole" }),
+    S.now && sideButton("Try sample", "play", trySample, { class: "side dark", id: "sample" }),
     sideButton("Open a saved report", "open", openReport, { class: "side dark", id: "open" })],
   desk() {
     if (busy()) return route(stages(S.run.findings, false));
@@ -690,7 +701,7 @@ const compareView = {
   },
   bar() {
     if (busy()) return busyBar();
-    const c = S.now.changes, again = () => check(S.source.kind === "sample" ? { kind: "sample", version: "after" } : { kind: "site" }, S.now.report.target);
+    const c = S.now.changes, again = () => check(S.source.kind === "sample" ? { kind: "sample", version: "after", path: S.source.path } : { kind: "site" }, S.now.report.target);
     if (c) return [lead(c.new.length || c.open.length ? "fork" : "check", c.open.length ? `${c.fixed.length} fixed, ${c.open.length} still open` : `${c.fixed.length} fixed`, c.new.length ? `${plural(c.new.length, "new problem")} since then` : "Nothing new"),
       h("p", { class: "field still" }, S.now.report.target), S.source.kind !== "sample" && sideButton("Check again", "again", again),
       mainButton("Open the report", "right", () => { location.hash = "#report"; })];
@@ -702,21 +713,30 @@ const compareView = {
 /* ---- 5. report ---------------------------------------------------------------------------------------------------- */
 
 const FORMATS = { md: ["Markdown", "text/markdown", "For a ticket or an e-mail"], json: ["JSON", "application/json", "To compare with a later check"], csv: ["CSV", "text/csv", "The problems, for a spreadsheet"] };
-const fileName = () => `sitedoctor-${S.now.page.host.replace(/[^\w.-]+/g, "-")}-${S.now.report.checked.slice(0, 16).replace(/[^\d]+/g, "-")}.${S.format}`;
+const ofSite = () => Boolean(S.site && (S.scope === "site" || !S.now));
+const formats = () => (ofSite() ? SITE_FORMATS : FORMATS);
+const fileName = () => {
+  const [host, when] = ofSite() ? [S.site.host, S.site.checked] : [S.now.page.host, S.now.report.checked];
+  const name = `sitedoctor-${host.replace(/[^\w.-]+/g, "-")}-${when.slice(0, 16).replace(/[^\d]+/g, "-")}`;
+  return ofSite() ? { xml: "sitemap.xml", pages: `${name}-pages.csv`, csv: `${name}-site.csv` }[S.format] || `${name}-site.${S.format}` : `${name}.${S.format}`;
+};
 
 function save() {
-  const text = (S.format === "csv" ? "\ufeff" : "") + S.now.files[S.format]; // the mark lets Excel read the letters
-  const url = URL.createObjectURL(new Blob([text], { type: FORMATS[S.format][1] + ";charset=utf-8" }));
+  const type = formats()[S.format][1];
+  const text = (type === "text/csv" ? "\ufeff" : "") + (ofSite() ? S.site : S.now).files[S.format]; // the mark lets Excel read the letters
+  const url = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
   h("a", { href: url, download: fileName() }).click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   say(`Saved ${fileName()}`);
 }
 
 const reportView = {
-  crumb: () => `${S.now.page.host}${S.now.page.path}`,
+  crumb: () => (ofSite() ? S.site.host : `${S.now.page.host}${S.now.page.path}`),
   title: () => "Report",
-  tools: () => sideButton("Print", "print", () => print(), { class: "side dark", id: "print" }),
+  tools: () => [S.site && S.now && segmented("Report about", [["page", "This page"], ["site", "The whole site"]], ofSite() ? "site" : "page", (scope) => { S.scope = scope; }),
+    sideButton("Print", "print", () => print(), { class: "side dark", id: "print" })],
   desk() {
+    if (ofSite()) return sitePaper();
     const { report, changes, counts, not_checked: open } = S.now, all = rows();
     return h("article", { class: "paper" },
       h("header", {}, h("p", {}, "SiteDoctor report"), h("h2", {}, report.target), h("p", {}, `Checked ${report.checked}`), report.note && h("p", { class: "note" }, report.note)),
@@ -729,18 +749,26 @@ const reportView = {
         h("ol", { class: "entries" }, all.map((r) => h("li", {}, h("p", {}, h("b", {}, r.title), ` ${SEVERITY[r.status]}, ${r.stage}. ${r.where}.`), h("pre", {}, r.evidence + (r.more ? ` and ${r.more} more` : "")), h("p", {}, r.change, r.caution && ` Careful: ${r.caution}`))))],
       h("h3", {}, "Not checked"), h("ul", {}, open.map((t) => h("li", {}, t))));
   },
-  bar: () => (busy() ? busyBar() : [lead("down", FORMATS[S.format][0], FORMATS[S.format][2]),
-    h("div", { class: "segmented light", role: "group", "aria-label": "File format" }, Object.entries(FORMATS).map(([id, [t]]) => h("button", { type: "button", id: `as-${id}`, "aria-pressed": String(id === S.format), onclick: () => { S.format = id; render(); } }, t))),
-    h("p", { class: "field still" }, fileName()), mainButton("Download", "down", save)]),
+  bar() {
+    if (busy()) return busyBar();
+    const all = formats();
+    if (!all[S.format]) S.format = "md";
+    return [lead("down", all[S.format][0], all[S.format][2]),
+      h("div", { class: "segmented light", role: "group", "aria-label": "File format" }, Object.entries(all).map(([id, [t]]) => h("button", { type: "button", id: `as-${id}`, "aria-pressed": String(id === S.format), onclick: () => { S.format = id; render(); } }, t))),
+      h("p", { class: "field still" }, fileName()), mainButton("Download", "down", save)];
+  },
 };
 
 /* ---- frame --------------------------------------------------------------------------------------------------------- */
 
-const VIEWS = { check: checkView, problems: problemsView, paths: pathsView, compare: compareView, report: reportView };
-const TABS = [["check", "Check"], ["problems", "Problems"], ["paths", "Paths"], ["compare", "Compare"], ["report", "Report"]];
+const VIEWS = { check: checkView, problems: problemsView, paths: pathsView, site: siteView, compare: compareView, report: reportView };
+const TABS = [["check", "Check"], ["problems", "Problems"], ["paths", "Paths"], ["site", "Site"], ["compare", "Compare"], ["report", "Report"]];
 
 const say = (text) => { $("#say").textContent = text; };
 const put = (id, content) => $(id).replaceChildren(...[content].flat(9).filter((x) => x !== null && x !== undefined && x !== false && x !== ""));
+
+/** Is there anything to show on this screen? */
+const usable = (id) => id === "check" || (["site", "report"].includes(id) ? Boolean(S.now || S.site) : Boolean(S.now) && (id !== "paths" || rows().length > 0));
 
 function render() {
   const view = VIEWS[S.view], focused = document.activeElement?.id;
@@ -748,9 +776,9 @@ function render() {
   document.body.dataset.mode = S.view === "paths" ? S.mode : "";
   document.body.dataset.result = S.now ? "yes" : "no";
   put("#tabs", TABS.map(([id, text]) => {
-    const on = id === "check" || (S.now && !busy() && (id !== "paths" || rows().length)) || id === S.view;
+    const on = (id === "check" && !siteBusy()) || (!busy() && usable(id)) || id === S.view;
     return h("a", { href: on ? (id === "paths" ? "#paths/" + (S.key || rows()[0]?.key || "") : "#" + id) : null, "aria-current": id === S.view ? "page" : null, "aria-disabled": on ? null : "true" },
-      text, id === "problems" && S.now && h("i", {}, String(rows().length)));
+      text, id === "problems" && S.now && h("i", {}, String(rows().length)), id === "site" && S.site && h("i", {}, String(S.site.pages.length)));
   }));
   put("#origin", isSample() || S.run?.source?.kind === "sample" ? h("span", { class: "tag" }, "Sample data") : "");
   put("#crumb", view.crumb());
@@ -773,19 +801,28 @@ function progress() {
 
 function follow() {
   const [view, key] = location.hash.slice(1).split("/");
-  const known = VIEWS[view] && (view === "check" || S.now) && (view !== "paths" || rows().length);
+  if (siteBusy() && view !== "site") return location.replace("#site");
+  const known = VIEWS[view] && (usable(view) || siteBusy());
   if (!known && location.hash && location.hash !== "#check") return location.replace("#check");
   S.view = known ? view : "check";
   if (view === "paths") S.key = rows().some((r) => r.key === decodeURIComponent(key || "")) ? decodeURIComponent(key) : rows()[0].key;
-  if (S.run?.done && S.view !== "check") S.run = null;
+  if (S.run?.done && S.view !== (S.run.site ? "site" : "check")) S.run = null;
   render();
   $("#desk").scrollTop = 0;
 }
 
+$("#find").addEventListener("click", openFind);
+$("#find kbd").textContent = isMac ? "⌘K" : "Ctrl K";
+
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog.find[open]")) return;
   if (e.metaKey || e.ctrlKey || e.altKey || busy() || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const list = visible(), i = list.findIndex((r) => r.key === S.key);
-  if (S.view === "problems" && list.length) {
+  if (S.view === "site" && S.site) {
+    const all = siteItems(), at = all.findIndex((x) => x.url === S.at), to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to !== undefined && all.length) { e.preventDefault(); selectAddress(all[Math.max(0, Math.min(all.length - 1, to))].url, true); }
+    if (e.key === "/") { e.preventDefault(); $("#filter").focus(); }
+  } else if (S.view === "problems" && list.length) {
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: list.length - 1 }[e.key];
     if (to !== undefined) { e.preventDefault(); select(list[Math.max(0, Math.min(list.length - 1, to))].key, true); }
     if (e.key === "Enter" && !e.target.closest("button, a")) toPath();
