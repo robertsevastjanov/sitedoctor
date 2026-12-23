@@ -482,7 +482,7 @@ def not_checked(report: dict) -> list[str]:
         out.append(f"{links['unreadable']} link address{'es' * (links['unreadable'] != 1)} that cannot be read.")
     if not stop and "seo" not in r.by:
         out.append("The content of the page: the server's answer is not HTML.")
-    return out + ["Other pages: SiteDoctor reads the one page you enter.",
+    return out + ["Other pages: this check is about one page. Site reads the whole website.",
                   "Content that JavaScript adds after loading, and pages behind a login.",
                   "Speed for real visitors: the times are measured from this computer.",
                   "Full accessibility (WCAG), legal and privacy rules."]
