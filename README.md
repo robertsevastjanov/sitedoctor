@@ -170,7 +170,7 @@ review, not a certification. Details and remaining limits: [docs/SECURITY.md](do
     .venv/bin/pip install -r requirements-dev.txt
     .venv/bin/python -m pytest
 
-184 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
+196 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
 `openssl`, so `openssl` must be on the PATH. They cover trusted, untrusted and expiring certificates,
 redirects and loops, 404, closed ports, DNS failure, broken links, private-address refusal, redirects into
 the private network, slow servers, hostile header values, origin checks, the concurrency limit, each page rule
