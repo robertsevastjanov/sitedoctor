@@ -193,6 +193,11 @@ const equal = (got, want, text) => ok(got === want, got === want ? text : `${tex
     await title("Problems");
     is(await page.locator("#desk img, #desk script").count(), 0, "markup in a report file stays text");
     yes((await text(size === "phone" ? "tr.more" : "#detail")).includes("<img src=x"), "and is shown as text");
+    // a link can open the sample, and only the sample
+    await page.goto("about:blank");
+    await page.goto(at.public + "/#sample");
+    await title("17 problems");
+    is(new URL(page.url()).hash, "", "the mark leaves the address, so a reload does not run the sample again");
     await w.close();
 
     // a site with faults on this computer: only SiteDoctor started with --allow-private may contact it

@@ -177,7 +177,7 @@ the private network, slow servers, hostile header values, origin checks, the con
 (including the cases that must not be reported), the comparison of two runs, the text for every problem, the sample
 shop, the path test, saved reports and Cancel.
 
-The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 166 checks: keyboard, copied text,
+The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 170 checks: keyboard, copied text,
 downloads, print view, error states, no sideways scroll. It starts its own local servers:
 
     PLAYWRIGHT=/path/to/node_modules/playwright PYTHON=.venv/bin/python node tests/e2e/workflow.cjs

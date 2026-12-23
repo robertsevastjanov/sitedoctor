@@ -803,5 +803,8 @@ narrow.addEventListener("change", render);
 
 restore();
 S.address = new URLSearchParams(location.search).get("url") || (S.now && S.source?.kind !== "sample" ? S.now.report.target : ""); // a link only fills in the field
+const opensSample = location.hash === "#sample"; // a link to the sample; an address of a site is never checked by a link
+if (opensSample) history.replaceState(null, "", location.pathname + location.search);
 follow();
-if (S.view === "check") $("#address")?.focus();
+if (opensSample) trySample();
+else if (S.view === "check") $("#address")?.focus();
