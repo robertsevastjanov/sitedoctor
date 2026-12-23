@@ -96,6 +96,15 @@ def path_of(url: str) -> str:
     return (u.path or "/") + (f"?{u.query}" if u.query else "")
 
 
+def link_to(url: str, page: str) -> str:
+    """The address as it can stand in a link on a page of the same site. A path like //evil.example/x is a page of this
+    site when a program asks for it, but a browser reads such a link as another site; the same with /\\evil.example."""
+    if urlsplit(url).netloc != urlsplit(page).netloc:
+        return url
+    path = path_of(url).replace("\\", "%5C")
+    return "/." + path if path.startswith("//") else path
+
+
 def closest(broken: dict, working: list[dict]) -> dict | None:
     """The working link on the same page whose address is most like the broken one. A guess for a person to
     confirm, so it says how alike the two are; None when nothing is close or the reference is not a link."""
@@ -110,7 +119,7 @@ def closest(broken: dict, working: list[dict]) -> dict | None:
             best = (match.ratio(), w)
     if best[0] < ALIKE:
         return None
-    return {"url": best[1]["url"], "path": path_of(best[1]["url"]), "text": best[1]["text"], "alike": round(best[0], 2)}
+    return {"url": best[1]["url"], "path": link_to(best[1]["url"], broken["url"]), "text": best[1]["text"], "alike": round(best[0], 2)}
 
 
 def check_links(url: str, html: str, limit: int = 40, timeout: float = 5, context=None,

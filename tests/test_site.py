@@ -11,6 +11,7 @@ import pytest
 
 from sitedoctor import site
 from sitedoctor.crawl import iter_site
+from sitedoctor.links import closest, link_to, own_path
 from sitedoctor.sample import NOTE, Sample
 from sitedoctor.web import site_answer
 
@@ -103,6 +104,26 @@ def test_texts_of_the_site_cannot_become_formulas_or_markup(records):
     v = site.view(r)
     assert "'=HYPERLINK" in v["files"]["pages"] and ",=HYPERLINK" not in v["files"]["csv"].replace('"', "")
     assert "<img src=x" not in v["files"]["md"] and "\\| \\[a\\]" in v["files"]["md"]
+
+
+def test_a_proposed_link_never_leads_to_another_site(records):
+    """https://shop/ //evil.example/x is a page of the shop; as a link it would open evil.example."""
+    page = "https://shop.example/a"
+    assert link_to("https://shop.example//evil.example/x?a=1", page) == "/.//evil.example/x?a=1"
+    assert link_to("https://shop.example/\\\\evil.example/x", page) == "/%5Cevil.example/x".replace("%5C", "%5C%5C")
+    assert link_to("https://shop.example/bread", page) == "/bread" and link_to("https://other.example/x", page) == "https://other.example/x"
+    for path in ("//evil.example/old-offer", "/\\evil.example/old-offer"):
+        near = closest({"url": page[:-2] + "/evil.example/old-ofer", "tag": "a"}, [{"url": page[:-2] + path, "text": ""}])
+        assert near and not near["path"].startswith(("//", "/\\")) and own_path(near["path"])
+    r = copy.deepcopy(records["before"])
+    moved = next(o for o in r["others"] if o["url"].endswith("/products"))
+    moved["to"] = r["target"].rstrip("/") + "//evil.example/x"
+    item = places_of(site.view(r), "site.chain") + places_of(site.view(r), "site.moved")
+    assert "/.//evil.example/x" in [i["after"] for i in item]
+
+
+def places_of(v, key):
+    return next((g["items"] for g in v["groups"] if g["key"] == key), [])
 
 
 def test_a_changed_file_is_refused_or_read_and_never_breaks(records):

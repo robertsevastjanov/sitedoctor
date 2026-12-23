@@ -88,6 +88,22 @@ def test_other_files_are_refused_with_a_sentence(data):
         report.read_json(data)
 
 
+def test_a_site_cannot_steer_the_terminal(capsys, monkeypatch):
+    """Escape sequences in a title or a header: visible in the printed report, never obeyed."""
+    evil = "a\x1b]0;owned\x07b\x1b[2Jc\x9b31md\u202ee\x00\x7f"
+    text = report.to_markdown("https://a.example/", [Finding("page", "warn", evil, {"issues": [{"code": "x", "status": "warn", "text": evil, "examples": [evil]}]})], "now")
+    assert "owned" in text and not [c for c in text if c != "\n" and (ord(c) < 32 or 127 <= ord(c) < 160 or c == "\u202e")]
+    assert "Rēķins, 5\u00a0€, ģimene 👩\u200d🌾" in report.to_markdown("https://a.example/", [Finding("page", "warn", "Rēķins, 5\u00a0€, ģimene 👩\u200d🌾", {})], "now")
+
+    def fails(*a, **k):
+        raise ValueError("no answer: " + evil)
+        yield
+    monkeypatch.setattr(cli, "iter_site", fails)
+    monkeypatch.setattr(cli, "diagnose", lambda *a, **k: next(fails()))
+    assert cli.main(["site", "https://a.example"]) == 2 and cli.main(["https://a.example"]) == 2
+    assert "owned" in (err := capsys.readouterr().err) and "\x1b" not in err and "\x9b" not in err
+
+
 def test_csv_has_one_line_per_problem_and_no_formulas():
     evil = saved()
     evil["findings"].append({"check": "disclosure", "status": "warn", "summary": "=HYPERLINK(1)", "data": {}})

@@ -80,7 +80,7 @@ def site_main(argv: list[str]) -> int:
         *_, last = iter_site(args.url, policy=LOCAL_ALLOWED if args.allow_private else PUBLIC_ONLY, pages=pages,
                              requests=max(200, pages * 4), budget_s=max(90, pages * 2))
     except (OSError, ValueError) as exc:
-        print(f"sitedoctor: {exc}", file=sys.stderr)
+        print(f"sitedoctor: {report.plain(exc)}", file=sys.stderr)
         return 2
     if "site" not in last:
         print("sitedoctor: the site gave no page that can be read", file=sys.stderr)
@@ -123,13 +123,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             earlier = json.loads(Path(args.compare).read_text())
         except (OSError, ValueError) as exc:
-            print(f"sitedoctor: cannot read {args.compare}: {exc}", file=sys.stderr)
+            print(f"sitedoctor: cannot read {args.compare}: {report.plain(exc)}", file=sys.stderr)
             return 2
     try:
         findings = diagnose(args.url, args.runs, allow_private=args.allow_private)
         changes = history.compare(earlier, json.loads(report.to_json(args.url, findings, when))) if args.compare else None
     except ValueError as exc:
-        print(f"sitedoctor: {exc}", file=sys.stderr)
+        print(f"sitedoctor: {report.plain(exc)}", file=sys.stderr)
         return 2
     md = report.to_markdown(args.url, findings, when, changes)
     print(md)

@@ -15,7 +15,7 @@ from http import HTTPStatus
 from urllib.parse import urlsplit
 
 from . import advice
-from .links import closest, path_of
+from .links import closest, link_to, path_of
 from .report import _cell, _md, read_json
 from .safety import MAX_URL
 
@@ -114,7 +114,7 @@ def groups(site: dict) -> list[dict]:
             elif not r.get("to"):
                 add("site.server", url, f"{status} without a readable address")
             elif into.get(url):
-                add("site.chain" if len(way) > 2 else "site.moved", url, f"{status} → {steps}", after=path_of(way[-1]))
+                add("site.chain" if len(way) > 2 else "site.moved", url, f"{status} → {steps}", after=link_to(way[-1], url))
         elif not isinstance(status, int) or status >= 500:
             add("site.server", url, reason(status))
         elif status >= 400 and status not in CLOSED and into.get(url):

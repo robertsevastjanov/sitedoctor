@@ -197,14 +197,14 @@ review, not a certification. Details and remaining limits: [docs/SECURITY.md](do
     .venv/bin/pip install -r requirements-dev.txt
     .venv/bin/python -m pytest
 
-244 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
+246 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
 `openssl`, so `openssl` must be on the PATH. They cover trusted, untrusted and expiring certificates,
 redirects and loops, 404, closed ports, DNS failure, broken links, private-address refusal, redirects into
 the private network, slow servers, hostile header values, origin checks, the concurrency limit, each page rule
 (including the cases that must not be reported), the comparison of two runs, the text for every problem, the sample
 shop, the path test, saved reports and Cancel.
 
-The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 230 checks: keyboard, copied text,
+The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 232 checks: keyboard, copied text,
 downloads, print view, error states, no sideways scroll. It starts its own local servers:
 
     PLAYWRIGHT=/path/to/node_modules/playwright PYTHON=.venv/bin/python node tests/e2e/workflow.cjs

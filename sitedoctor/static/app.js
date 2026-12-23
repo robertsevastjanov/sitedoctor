@@ -35,6 +35,8 @@ const ICONS = {
 const icon = (name, size = 18) => svg("svg", { viewBox: "0 0 24 24", width: size, height: size, class: "icon", "aria-hidden": "true" },
   svg("path", { d: ICONS[name] }));
 
+/** A value inside the quotes of an attribute that a person copies into a page. */
+const attr = (text) => String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -583,7 +585,7 @@ const pathsView = {
       placeholder: "/the-right-address", value: typedPath(link),
       oninput: () => { S.typed[link.path] = input.value.trim(); button.replaceWith(button = next()); redraw(); },
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } } });
-    const html = () => link.now.replace(/(href|src)="[^"]*"/, () => `${link.now.match(/(href|src)=/)[1]}="${typedPath(link).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`);
+    const html = () => link.now.replace(/(href|src)="[^"]*"/, () => `${link.now.match(/(href|src)=/)[1]}="${attr(typedPath(link))}"`);
     const next = () => (tested(link)?.ok ? mainButton("Copy new link", "copy", (e) => copy(html(), e.currentTarget)) : mainButton("Test path", "play", run, { disabled: S.testing === link.path }));
     let button = next();
     return [lead("fork brief", tested(link)?.ok ? "The path works" : link.tag === "a" ? "Replace link" : "Replace address", tested(link)?.ok ? "Put the new link into the page" : "A real request, nothing is changed"),

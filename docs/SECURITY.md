@@ -66,6 +66,10 @@ Checked by the author's own tests only; there was no independent review of this 
   same host and port; a redirect to another host is named, not followed. Limits: 50 pages, 200 requests, 90 s, 5,000
   addresses remembered, 5 variants after the question mark. A saved site record is untrusted input: 5,000 random changes
   were either refused with a sentence or read (`test_a_changed_file_is_refused_or_read_and_never_breaks`).
+- Text of a site is printed in the terminal. Until 0.3.0 its control characters went through, so a title could change the
+  window title or clear the screen. Now they become visible signs (`test_a_site_cannot_steer_the_terminal`).
+- Links offered for copying are escaped, and a path such as `//other.example/x` is offered as `/.//other.example/x`, which
+  stays on the site (`test_a_proposed_link_never_leads_to_another_site`). Both found by an automated review on 2026-12-23.
 - **Cancel** or closing the tab stops new connections to the site (`test_cancel_stops_new_connections`,
   `test_cancel_stops_the_reading_of_a_site`). The one request
   that is already open ends by itself or at its deadline.

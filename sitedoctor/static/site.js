@@ -190,7 +190,7 @@ const placeDetail = (x) => {
     h("h3", {}, "Evidence"), h("pre", { class: "raw" }, x.evidence),
     h("h3", {}, "Why it matters"), h("p", {}, g.why), h("h3", {}, "What to change"), h("p", {}, g.change), g.caution && h("p", { class: "caution" }, h("b", {}, "Careful: "), g.caution),
     linked && x.proposal && h("p", { class: "relation go" }, h("b", {}, `Closest page: ${x.proposal.path}`), x.proposal.text && ` ${x.proposal.text}. `, "A guess from the address: confirm it."),
-    linked && to && ready(`href="${to}"`), !linked && x.after && ready(x.after),
+    linked && to && ready(`href="${attr(to)}"`), !linked && x.after && ready(x.after),
     (linked || g.key === "site.deep") && cameFrom(x.from, x.from_total),
     h("p", { class: "acts" }, linked ? x.from[0] && alone(x.from[0].url, "Check the page with the link") : S.site.pages.some((p) => p.url === x.url && p.status === 200) && alone(x.url))];
 };

@@ -46,7 +46,7 @@ function openFind() {
     list.querySelectorAll("[role=option]").forEach((o, i) => { o.setAttribute("aria-selected", String(i === at)); if (i === at) { o.scrollIntoView({ block: "nearest" }); box.setAttribute("aria-activedescendant", o.id); } });
     if (!flat.length) box.removeAttribute("aria-activedescendant");
   };
-  const choose = (x) => { dialog.close(); x.run(); };
+  const choose = (x) => { dialog.close(); dialog.remove(); x.run(); };
   const draw = () => {
     const words = fold(box.value).split(/\s+/).filter(Boolean);
     flat = [];

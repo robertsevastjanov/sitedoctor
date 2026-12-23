@@ -8,7 +8,8 @@ const { createInterface } = require("node:readline");
 const path = require("node:path");
 
 const OUT = process.argv[2];
-const SIZES = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]];
+// ONLY=desktop or ONLY=phone runs one size, so that the two can run side by side
+const SIZES = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]].filter(([size]) => !process.env.ONLY || size === process.env.ONLY);
 let count = 0;
 const ok = (yes, text) => { if (!yes) throw new Error("FAILED: " + text); count++; console.log("ok  " + text); };
 const equal = (got, want, text) => ok(got === want, got === want ? text : `${text}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
@@ -313,6 +314,17 @@ const equal = (got, want, text) => ok(got === want, got === want ? text : `${tex
     await again.title("16 pages, 2 with problems");
     await again.page.click('#tabs a[href="#report"]');
     await again.title("Report");
+    // a site whose address carries a quotation mark: the text to paste must not get a new attribute
+    const evil = JSON.parse(jsonText), base = evil.target.replace(/\/$/, ""), bad = base + '/offr"x="y', from = [{ url: evil.target, text: "Offer", tag: "a" }];
+    const renamed = JSON.parse(JSON.stringify(evil).replaceAll(base + '/offer"', base + '/offer\\"x=\\"y"'));
+    renamed.others.push({ ...renamed.others[0], url: bad, kind: "file", type: "text/html", status: 404, via: "link", depth: 1 });
+    renamed.into[bad] = { total: 1, from };
+    await again.page.click('#tabs a[href="#check"]');
+    await again.file("evil.json", JSON.stringify(renamed));
+    await again.page.click("#group-site\\.broken");
+    if (size === "phone") await again.page.locator("#rows tr").first().click();
+    const pasted = await again.page.locator(`${detail} pre.raw`).last().innerText();
+    yes(pasted === 'href="/offer&quot;x=&quot;y"', "a quotation mark in an address stays inside the link to paste: " + pasted);
     await again.close();
   }
 
@@ -322,9 +334,9 @@ const equal = (got, want, text) => ok(got === want, got === want ? text : `${tex
   await w.page.click("#sample");
   await w.ready();
   ok((await w.text("[role=alert]")).includes("SiteDoctor itself does not answer"), "SiteDoctor was stopped: the page says so");
-  // the browser itself notes the four requests refused on purpose above (two in each size) and the stopped server
+  // the browser itself notes the four requests refused on purpose above, two in each size, and the stopped server
   const own = errors.filter((e) => /status of 400/.test(e)).length, rest = errors.filter((e) => !/status of 400|ERR_CONNECTION_REFUSED/.test(e));
-  equal(`${own} ${rest.join(" | ")}`, "4 ", "no other errors in the console");
+  equal(`${own} ${rest.join(" | ")}`, `${2 * SIZES.length} `, "no other errors in the console");
   equal(outside.join(" | "), "", "no request to any other address");
   console.log(`${count} checks passed`);
   await browser.close();

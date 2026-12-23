@@ -21,9 +21,19 @@ def exit_code(findings: list[Finding]) -> int:
     return ORDER[overall(findings)]
 
 
+# Control characters: a terminal obeys them (colours, window title, clearing the screen). Direction marks: they show a text
+# in another order than it is written.
+HIDDEN = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+
+
+def plain(text) -> str:
+    """One line of a website's text that is safe to print: what a terminal would obey becomes visible instead."""
+    return HIDDEN.sub("\ufffd", re.sub(r"[\t\r\n]", " ", str(text)))
+
+
 def _md(text: str) -> str:
-    """Website-controlled text must not break the table or inject Markdown/HTML."""
-    text = str(text).replace("\r", " ").replace("\n", " ").replace("<", "&lt;").replace(">", "&gt;")
+    """Website-controlled text must not break the table, inject Markdown/HTML or steer the terminal it is printed in."""
+    text = plain(text).replace("<", "&lt;").replace(">", "&gt;")
     for ch in "\\`*_[]!|#":
         text = text.replace(ch, "\\" + ch)
     return text
