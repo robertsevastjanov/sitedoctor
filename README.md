@@ -247,7 +247,7 @@ tool does what it was designed to do. It does not mean it finds every real-world
 2. Harder benchmark scenarios written by someone other than the author.
 3. Page checks on real sites, with every warning sorted into true and false alarm (exercise 17).
 
-Done in 0.3: compare two runs (was "time machine"). Done after 0.3.0, not released yet: the working screens, text to
+Done in 0.3: compare two runs (was "time machine"). Done in 0.4: the working screens, text to
 copy for each problem, a message to the hosting provider and a sheet for printing.
 
 ## Dependencies

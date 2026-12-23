@@ -51,7 +51,7 @@ the page were working in 0.2.0.
   not measured). Fixed: an open `<a>` is closed when the next one starts, nesting is capped at 8 and only a
   yes/no "has text" is kept. Regression test: `test_hostile_page_stays_fast` (about 1 MB in 1.06 s on 2026-12-19).
 
-## After 0.3.0 (2026-12-23): working screens, not released yet
+## 0.4.0 (2026-12-23): working screens and the whole site
 
 Checked by the author's own tests only; there was no independent review of this part.
 
