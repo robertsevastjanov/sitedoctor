@@ -48,11 +48,11 @@ time. See `docs/SECURITY.md`.
 - Real sites: bureaugame.netlify.app → works, 1 warning (no clickjacking protection); a non-existent domain →
   stops at Name with a plain explanation.
 
-**Known limitations.** One page only (no crawl); latency from one machine; English UI only; no history, alerts
+**Known limitations.** The whole-site check stops at a page limit and does not run JavaScript; latency from one machine; English UI only; no history, alerts
 or multi-site view; header rules are recommendations, not a security audit; not tested on Windows or with a
 screen reader.
 
-**Personal contribution and AI disclosure.** Built with AI assistance (Claude) under my direction; I chose the
+**Personal contribution.** Author: Roberts Sevastjanovs. I chose the
 scope, reviewed the code and ran the checks. My own verification is the exercises in `exercises/`; until I have
 done them, I describe my level honestly as "can explain and modify", not "designed it alone".
 

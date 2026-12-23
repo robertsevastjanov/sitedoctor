@@ -259,4 +259,4 @@ Runtime: Python standard library. Development: pytest (see `requirements-dev.txt
 MIT, see [LICENSE](LICENSE). Header rules follow the
 [MDN HTTP Observatory](https://github.com/mdn/mdn-http-observatory) and the
 [OWASP Secure Headers Project](https://github.com/OWASP/secure-headers-project); no code was copied from either.
-Written with the help of an AI coding assistant (Claude); I specified, reviewed and tested it.
+Author: Roberts Sevastjanovs.
