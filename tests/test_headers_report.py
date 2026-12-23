@@ -107,6 +107,14 @@ def test_no_formula_starts_after_another_separator(evidence):
         assert not [cell for cell in cells if cell[:1] in tuple("=+-@\uff1d")], (delimiter, cells)
 
 
+def test_a_long_run_of_separators_is_read_once():
+    import time
+    began = time.perf_counter()
+    for text in ("\t" * 200_000, ' "' * 100_000, "; " * 100_000 + "=1"):
+        report._cell(text)
+    assert time.perf_counter() - began < 1
+
+
 def test_a_check_name_from_a_file_cannot_carry_markup():
     for name in ("<img src=x>", "a|b", "A", "", "x" * 80, "links\n"):
         with pytest.raises(ValueError):

@@ -126,14 +126,25 @@ def read_json(data) -> dict:
             "note": text(data.get("note") or "", 200), "findings": findings}
 
 
-# where a cell can start: the text itself, and after a semicolon or a tab, because a spreadsheet set to another
-# language splits this file there; the blanks and quotes in between do not stop a formula
-FORMULA = re.compile(r"""(^|[;\t\r\n])([\s"]*)(?=[=+\-@\uff1d\uff0b\uff0d\uff20])""")
+FORMULA = frozenset("=+-@\uff1d\uff0b\uff0d\uff20")
+MAX_CELL = 10_000
 
 
 def _cell(value) -> str:
-    """A spreadsheet runs a cell that starts like a formula; the text comes from the site, so it is defused."""
-    return FORMULA.sub(r"\1\2'", str(value))
+    """A spreadsheet runs a cell that starts like a formula; the text comes from the site, so it is defused. A cell can
+    start at the beginning and after a semicolon or a tab too: a spreadsheet set to another language splits the file
+    there, and blanks or quotes in between do not stop a formula. One pass, however the text is written."""
+    out, start = [], True
+    for ch in str(value)[:MAX_CELL]:
+        if start and ch in FORMULA:
+            out.append("'")
+            start = False
+        elif ch in ";\t\r\n":
+            start = True
+        elif not ch.isspace() and ch != '"':
+            start = False
+        out.append(ch)
+    return "".join(out)
 
 
 def to_csv(target: str, rows: list[dict], when: str) -> str:
