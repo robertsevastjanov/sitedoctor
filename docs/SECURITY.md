@@ -11,7 +11,7 @@ what an independent review found, and what is still open. It is not a certificat
 | A website using DNS rebinding | Make its name point at 127.0.0.1 so the browser talks to SiteDoctor as that site | `Host` must be `127.0.0.1:port` or `localhost:port` |
 | The site being checked | Redirect SiteDoctor into your LAN, router or cloud metadata (SSRF) | Every hop resolved and checked by `NetworkPolicy`; connection pinned to the checked address |
 | The site being checked | Hold SiteDoctor forever with a slow answer | Wall-clock deadline per request, time budgets, at most 2 parallel diagnoses |
-| The site being checked | Put HTML or Markdown into headers to inject into the page or reports | Escaping in `index.html` (`esc()`), `report._md()`, `report._label()` |
+| The site being checked | Put HTML or Markdown into headers to inject into the page or reports | Text nodes only in `static/app.js` (`h()`), a page policy without inline script, `report._md()`, `report._label()`, `report._cell()` |
 
 ## Review of 0.2.0 (2026-12-16)
 
@@ -37,17 +37,32 @@ the page were working in 0.2.0.
 - `check_tls` and `check_http` open separate connections, so on a load-balanced site the certificate and the
   HTTP answer can come from different servers.
 - DNS lookups use the operating system resolver, which has its own timeout that SiteDoctor does not control.
-- `script-src 'unsafe-inline'` in the page CSP, because the page is one file with an inline script.
 - The automated commit review of 0.2.1 did not run (the service returned HTTP 429). No second independent
   review of 0.2.1 has been done yet.
 
 ## 0.3 (2026-12-19): page checks
 
 - Page checks read the HTML already downloaded (1 MB cap); they make no request of their own.
-- Text taken from the page (image addresses, field names, the title) is escaped in the web page (`esc`),
-  in Markdown (`_md`) and stays plain data in JSON. `tests/test_history.py` and `tests/e2e/page_checks.cjs`
+- Text taken from the page (image addresses, field names, the title) becomes text nodes in the web page (`h`), is
+  escaped in Markdown (`_md`) and stays plain data in JSON. `tests/test_history.py` and `tests/e2e/workflow.cjs`
   check that no markup from the site is rendered.
 - A self-review found that a page with tens of thousands of unclosed links would have made the link-text rule
   copy text into every open link (time growing with the square of the page size; found by reading the code,
   not measured). Fixed: an open `<a>` is closed when the next one starts, nesting is capped at 8 and only a
   yes/no "has text" is kept. Regression test: `test_hostile_page_stays_fast` (about 1 MB in 1.06 s on 2026-12-19).
+
+## After 0.3.0 (2026-12-23): working screens, not released yet
+
+Checked by the author's own tests only; there was no independent review of this part.
+
+- The page is three files without inline script or style, so its policy is `script-src 'self'; style-src 'self'`.
+- **Try sample** starts a shop on 127.0.0.1 and takes a version, never an address. Its rule (`sample.OneServer`) reaches
+  that one port. For typed addresses nothing changed: `test_typed_private_addresses_are_refused_also_while_the_sample_runs`
+  also types the address of the running sample and proves that not one request reaches it.
+- **Test path** accepts a path that starts with one `/` and requests it on the checked site, under the same policy.
+- A report opened from a file is untrusted input: only known fields are kept, at most 4 MB, and a CSV cell that starts
+  like a formula is defused.
+- **Cancel** or closing the tab stops new connections to the site (`test_cancel_stops_new_connections`). The one request
+  that is already open ends by itself or at its deadline.
+- The last result is kept in the session storage of the tab, so that a reload does not lose it. The browser removes it
+  when the tab is closed.

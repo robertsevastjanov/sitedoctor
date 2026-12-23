@@ -31,7 +31,7 @@ class _Page(HTMLParser):
         self.lang = None
         self.title, self.title_seen, self._in_title, self._svg = "", False, False, 0
         self.description = self.robots = self.viewport = None
-        self.h1 = 0
+        self.h1, self.h1_text, self._in_h1 = 0, "", False  # the text of the first main heading only
         self.images = self.scripts = self.styles = 0
         self.no_alt: list[str] = []
         self.blocking: list[str] = []
@@ -63,6 +63,7 @@ class _Page(HTMLParser):
                 setattr(self, name, a.get("content", ""))
         elif tag == "h1":
             self.h1 += 1
+            self._in_h1 = self.h1 == 1
         elif tag == "link" and "stylesheet" in a.get("rel", "").lower().split():
             self.styles += 1
         elif tag == "script" and a.get("src"):
@@ -81,7 +82,8 @@ class _Page(HTMLParser):
             if a.get("for"):
                 self.label_for.add(a["for"])
         elif tag == "form":
-            self._forms.append({"method": (a.get("method") or "get").lower(), "password": False})
+            self._forms.append({"method": (a.get("method") or "get").lower(), "password": False,
+                                "action": _short(a.get("action", ""), 80)})
         if tag in ("input", "select", "textarea"):
             kind = a.get("type", "text").lower() if tag == "input" else tag
             if kind == "password":
@@ -114,6 +116,8 @@ class _Page(HTMLParser):
             self._svg -= 1
         elif tag == "title":
             self._in_title = False
+        elif tag == "h1":
+            self._in_h1 = False
         elif tag == "head":
             self._in_head = False
         elif tag == "label" and self._label_depth:
@@ -129,6 +133,8 @@ class _Page(HTMLParser):
     def handle_data(self, data):
         if self._in_title:
             self.title += data
+        if self._in_h1 and len(self.h1_text) < 200:
+            self.h1_text += data[:200]
         if self._controls and data.strip():
             for c in self._controls:
                 c["text"] = True
@@ -152,6 +158,8 @@ def _issue(code: str, status: str, text: str, examples: list[str] | None = None)
     out = {"code": code, "status": status, "text": text}
     if examples:
         out["examples"] = examples[:MAX_EXAMPLES]
+        if len(examples) > MAX_EXAMPLES:
+            out["more"] = len(examples) - MAX_EXAMPLES
     return out
 
 
@@ -181,7 +189,8 @@ def _search(p: _Page) -> Finding:
     if "noindex" in (p.robots or "").lower():
         issues.append(_issue("seo.noindex", "warn", "robots meta says noindex: search engines are told not to list this page"))
     return _finding("seo", issues, "title, description and one main heading present",
-                    {"title": title, "description_chars": len(desc), "h1": p.h1, "robots": p.robots})
+                    {"title": title, "description_chars": len(desc), "h1": p.h1, "h1_text": _short(p.h1_text, 120),
+                     "robots": p.robots})
 
 
 def _zoom_blocked(viewport: str) -> bool:
@@ -213,7 +222,9 @@ def _access(p: _Page) -> Finding:
     elif _zoom_blocked(p.viewport):
         issues.append(_issue("access.zoom_blocked", "warn", "the viewport blocks zooming: people who need larger text cannot zoom (WCAG 1.4.4)"))
     return _finding("access", issues, "basic checks passed: language, alt text, field labels, link text, zoom",
-                    {"images": p.images, "fields": len(p.fields), "note": "static checks of one page, not a WCAG audit"})
+                    {"images": p.images, "fields": len(p.fields),
+                     "viewport": None if p.viewport is None else _short(p.viewport, 200),
+                     "note": "static checks of one page, not a WCAG audit"})
 
 
 def _forms(p: _Page, https: bool) -> Finding:
@@ -223,8 +234,9 @@ def _forms(p: _Page, https: bool) -> Finding:
     issues = []
     if (with_password or p.loose_password) and not https:
         issues.append(_issue("forms.password_http", "fail", "a password field on a page served over plain HTTP: passwords travel unencrypted"))
-    if any(f["method"] == "get" for f in with_password):
-        issues.append(_issue("forms.password_get", "warn", "a form with a password uses GET: the password ends up in the address and in server logs"))
+    by_get = [f["action"] or "(the page itself)" for f in with_password if f["method"] == "get"]
+    if by_get:
+        issues.append(_issue("forms.password_get", "warn", "a form with a password uses GET: the password ends up in the address and in server logs", by_get))
     return _finding("forms", issues, f"{len(p.forms)} form(s), no password problems found",
                     {"forms": len(p.forms), "with_password": len(with_password) + p.loose_password})
 
@@ -246,6 +258,16 @@ def _weight(p: _Page, size: int) -> Finding:
     if issues:
         f.summary = f"{stats}; {f.summary}"
     return f
+
+
+def page_title(html: str) -> str:
+    """Only the title: enough to recognise a page. Empty when there is none or it cannot be read."""
+    p = _Page()
+    try:
+        p.feed(html[:50_000])
+    except Exception:  # same rule as in analyse_page: broken HTML is never our crash
+        return ""
+    return _short(p.title, 200)
 
 
 def analyse_page(html: str, url: str) -> list[Finding]:

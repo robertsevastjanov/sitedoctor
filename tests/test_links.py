@@ -1,5 +1,8 @@
+import pytest
+
 from sitedoctor import cli
-from sitedoctor.links import extract_links
+from sitedoctor.links import closest, extract_links, page_links, try_path
+from sitedoctor.safety import LOCAL_ALLOWED
 
 
 def test_extract_keeps_same_site_and_skips_the_rest():
@@ -30,3 +33,47 @@ def test_page_body_is_not_in_the_report(http_base):
 def test_error_page_headers_are_not_reviewed(http_base):
     checks_run = [f.check for f in cli.diagnose(http_base + "/missing", runs=0, allow_private=True)]
     assert checks_run[-1] == "http" and "csp" not in checks_run
+
+
+def test_links_keep_their_text_and_address_as_written():
+    html = ('<a href="offer/?a=1&amp;b=2"> Christmas\n <b>offer</b></a><a href="/cart"><img src="/c.png" alt="Your cart"></a>'
+            '<a href="/x"></a><img src="/logo.png" alt="Logo">')
+    links, _, _ = page_links(html, "https://site.lv/")
+    assert [(x["tag"], x["ref"], x["text"]) for x in links] == [
+        ("a", "offer/?a=1&b=2", "Christmas offer"), ("a", "/cart", "Your cart"), ("img", "/c.png", ""), ("a", "/x", ""),
+        ("img", "/logo.png", "")]
+
+
+def test_an_address_that_cannot_be_read_is_counted_and_the_rest_is_checked():
+    links, external, unreadable = page_links('<a href="http://[">odd</a><a href="/ok">ok</a>', "https://site.lv/")
+    assert [x["url"] for x in links] == ["https://site.lv/ok"] and (external, unreadable) == (0, 1)
+
+
+def test_proposal_is_the_most_similar_working_link_or_nothing():
+    working = [{"tag": "a", "url": "https://site.lv/about", "text": "About"}, {"tag": "a", "url": "https://site.lv/offer", "text": "Offers"}]
+    broken = {"tag": "a", "url": "https://site.lv/old-offer"}
+    assert closest(broken, working)["path"] == "/offer" and closest(broken, working)["text"] == "Offers"
+    assert closest({**broken, "url": "https://site.lv/catalogue-2019.html"}, working) is None
+    assert closest({**broken, "tag": "img"}, working) is None and closest(broken, []) is None
+
+
+def test_path_is_really_requested(http_base):
+    good = try_path(http_base + "/site-ok", "/about", policy=LOCAL_ALLOWED)
+    assert good["ok"] and good["status"] == 200 and good["url"] == http_base + "/about"
+    moved = try_path(http_base + "/", "/old", policy=LOCAL_ALLOWED)
+    assert moved["ok"] and moved["redirects"] == 1
+    gone = try_path(http_base + "/", "/nothing", policy=LOCAL_ALLOWED)
+    assert not gone["ok"] and gone["status"] == 404
+
+
+@pytest.mark.parametrize("path", ["", "about", "//example.com/", "/\\example.com/", "https://example.com/", "/a\r\nHost: x", "/" + "a" * 5000])
+def test_path_must_stay_on_the_site(http_base, path):
+    with pytest.raises(ValueError):
+        try_path(http_base + "/", path, policy=LOCAL_ALLOWED)
+
+
+def test_path_test_refuses_private_addresses(http_base):
+    result = try_path(http_base + "/", "/about")  # the normal rules: public addresses only
+    assert not result["ok"] and result["status"] is None and result["blocked"]
+    metadata = try_path(http_base + "/", "/to-metadata", policy=LOCAL_ALLOWED.__class__())  # and the default of the class
+    assert not metadata["ok"] and metadata["blocked"]

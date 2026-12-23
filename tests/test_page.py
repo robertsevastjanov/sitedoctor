@@ -109,3 +109,14 @@ def test_page_checks_run_on_the_final_page_only(http_base):
     assert checks_run[-5:] == ["seo", "access", "forms", "weight", "links"]
     not_html = [f.check for f in cli.diagnose(http_base + "/", runs=0, allow_private=True)]
     assert "seo" not in not_html  # a text/plain answer is not a web page
+
+
+def test_facts_for_the_correction_screen():
+    many = "".join(f'<img src="/{i}.png">' for i in range(8))
+    f = by_check('<html><head><meta name="viewport" content="width=600, user-scalable=no"></head><body>'
+                 '<h1>Demo <em>Bakery</em></h1>' + many + '<form action="/login"><input type="password" aria-label="p"></form></body></html>')
+    assert f["seo"].data["h1_text"] == "Demo Bakery"
+    assert f["access"].data["viewport"] == "width=600, user-scalable=no"
+    images = next(i for i in f["access"].data["issues"] if i["code"] == "access.img_alt")
+    assert len(images["examples"]) == 5 and images["more"] == 3
+    assert next(i for i in f["forms"].data["issues"] if i["code"] == "forms.password_get")["examples"] == ["/login"]

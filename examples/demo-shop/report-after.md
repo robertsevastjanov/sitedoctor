@@ -1,12 +1,14 @@
-# SiteDoctor report: https://localhost:56991/
+# SiteDoctor report: https://localhost:59206/
 
-Checked 2026-12-19 10:04 UTC. Overall: **WARN**
+Checked 2026-12-23 00:19 UTC. Overall: **WARN**
+
+Sample data: Demo Bakery, a fictional shop that SiteDoctor runs on this computer.
 
 | Check | Result | Details |
 |---|---|---|
 | dns | OK | localhost → 127.0.0.1, ::1 |
-| tcp | OK | connected to localhost:56991 in 1 ms |
-| tls | OK | TLSv1.3, issuer SiteDoctor Test, expires in 199 days |
+| tcp | OK | connected to localhost:59206 in 1 ms |
+| tls | OK | TLSv1.3, issuer Demo Bakery sample, expires in 199 days |
 | http | OK | 200 |
 | hsts | OK | Strict-Transport-Security present |
 | csp | OK | Content-Security-Policy present |
@@ -19,13 +21,13 @@ Checked 2026-12-19 10:04 UTC. Overall: **WARN**
 | forms | OK | 3 form(s), no password problems found |
 | weight | OK | HTML 2 KB · 5 scripts · 0 stylesheets · 3 images |
 | links | OK | all 11 same-site links work |
-| latency | OK | median 6 ms over 3/3 runs (min 6, max 6) |
+| latency | OK | median 9 ms over 3/3 runs (min 8, max 19) |
 
 ## Page details
 
 - WARN 1 image(s) without alt text (WCAG 1.1.1) (for example: /img/croissant.png)
 
-## Changes since 2026-12-19 10:04 UTC
+## Changes since 2026-12-23 00:19 UTC
 
 **Fixed: 16**
 - FAIL Strict-Transport-Security missing: browsers may still try plain HTTP
@@ -37,7 +39,7 @@ Checked 2026-12-19 10:04 UTC. Overall: **WARN**
 - WARN X-Powered-By reveals the stack: PHP/7.4.3
 - WARN a form with a password uses GET: the password ends up in the address and in server logs
 - WARN no X-Frame-Options or CSP frame-ancestors: the page can be framed (clickjacking)
-- WARN 1 of 11 links broken: /old-offer (404)
+- WARN 1 of 12 links broken: /old-offer (404)
 - WARN X-Content-Type-Options: nosniff missing
 - WARN Referrer-Policy missing
 - WARN no meta description: search engines choose a snippet themselves

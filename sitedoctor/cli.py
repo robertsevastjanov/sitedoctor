@@ -1,5 +1,5 @@
-"""python -m sitedoctor https://example.com [--runs 7] [--md report.md] [--json r.json] [--prom r.prom]
-                                          [--compare earlier.json]
+"""python -m sitedoctor https://example.com [--runs 7] [--md report.md] [--json r.json] [--csv problems.csv]
+                                          [--prom r.prom] [--compare earlier.json]
 
 Exit code: 0 all fine, 1 warnings, 2 failures (usable from cron, CI or a monitoring script).
 """
@@ -11,18 +11,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import checks, history, report
+from . import advice, checks, history, report
 from .headers import analyse_headers
 from .links import check_links
 from .page import analyse_page
-from .safety import LOCAL_ALLOWED, PUBLIC_ONLY, normalise_url
+from .safety import LOCAL_ALLOWED, PUBLIC_ONLY, NetworkPolicy, normalise_url
 
 
-def iter_diagnose(url: str, runs: int = 7, context=None, allow_private: bool = False):
+def iter_diagnose(url: str, runs: int = 7, context=None, allow_private: bool = False, policy: NetworkPolicy | None = None):
     """Yield findings layer by layer, as soon as each is known (the web UI streams them).
+    `policy` replaces the choice made by `allow_private` (the web page adds Cancel, the sample its own server).
     Raises ValueError for unusable input before any network traffic."""
     url = normalise_url(url)
-    policy = LOCAL_ALLOWED if allow_private else PUBLIC_ONLY
+    policy = policy or (LOCAL_ALLOWED if allow_private else PUBLIC_ONLY)
     parts = urlsplit(url)
     host, https = parts.hostname, parts.scheme == "https"
     port = parts.port or (443 if https else 80)
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allow-private", action="store_true",
                     help="also check servers on private, loopback or link-local addresses")
     ap.add_argument("--md"), ap.add_argument("--json"), ap.add_argument("--prom")
+    ap.add_argument("--csv", help="the problems only, one line each, with what to change")
     ap.add_argument("--compare", metavar="EARLIER.json", help="show what changed since an earlier --json report")
     args = ap.parse_args(argv)
     when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -99,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.md).write_text(md)
     if args.json:
         Path(args.json).write_text(report.to_json(args.url, findings, when, changes))
+    if args.csv:
+        problems = advice.rows(json.loads(report.to_json(args.url, findings, when)))
+        Path(args.csv).write_text(report.to_csv(args.url, problems, when), encoding="utf-8-sig", newline="")
     if args.prom:
         Path(args.prom).write_text(report.to_prometheus(args.url, findings))
     return report.exit_code(findings)

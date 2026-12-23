@@ -1,6 +1,6 @@
 {
- "target": "https://localhost:56991/",
- "checked": "2026-12-19 10:04 UTC",
+ "target": "https://localhost:59206/",
+ "checked": "2026-12-23 00:19 UTC",
  "overall": "warn",
  "findings": [
   {
@@ -14,13 +14,13 @@
     "ipv6": [
      "::1"
     ],
-    "ms": 0
+    "ms": 3
    }
   },
   {
    "check": "tcp",
    "status": "ok",
-   "summary": "connected to localhost:56991 in 1 ms",
+   "summary": "connected to localhost:59206 in 1 ms",
    "data": {
     "ms": 1
    }
@@ -28,13 +28,13 @@
   {
    "check": "tls",
    "status": "ok",
-   "summary": "TLSv1.3, issuer SiteDoctor Test, expires in 199 days",
+   "summary": "TLSv1.3, issuer Demo Bakery sample, expires in 199 days",
    "data": {
     "version": "TLSv1.3",
     "cipher": "TLS_AES_256_GCM_SHA384",
     "days_left": 199,
-    "not_after": "Jul  7 10:04:41 2027 GMT",
-    "issuer": "SiteDoctor Test",
+    "not_after": "Jul 11 00:19:19 2027 GMT",
+    "issuer": "Demo Bakery sample",
     "names": [
      "localhost"
     ]
@@ -47,22 +47,22 @@
    "data": {
     "chain": [
      {
-      "url": "https://localhost:56991/",
+      "url": "https://localhost:59206/",
       "status": 200,
       "location": null
      }
     ],
-    "final_url": "https://localhost:56991/",
+    "final_url": "https://localhost:59206/",
     "status": 200,
     "headers": {
      "server": "BaseHTTP/0.6 Python/3.14.0",
-     "date": "Sat, 19 Dec 2026 10:04:41 GMT",
+     "date": "Wed, 23 Dec 2026 00:19:20 GMT",
      "content-type": "text/html; charset=utf-8",
      "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
      "x-content-type-options": "nosniff",
      "referrer-policy": "strict-origin-when-cross-origin",
      "strict-transport-security": "max-age=31536000",
-     "content-length": "1515"
+     "content-length": "1545"
     }
    }
   },
@@ -121,6 +121,7 @@
     "title": "Demo Bakery: fresh bread every morning",
     "description_chars": 103,
     "h1": 1,
+    "h1_text": "Demo Bakery",
     "robots": null
    }
   },
@@ -131,6 +132,7 @@
    "data": {
     "images": 3,
     "fields": 4,
+    "viewport": "width=device-width, initial-scale=1",
     "note": "static checks of one page, not a WCAG audit",
     "issues": [
      {
@@ -158,7 +160,7 @@
    "status": "ok",
    "summary": "HTML 2 KB · 5 scripts · 0 stylesheets · 3 images",
    "data": {
-    "html_bytes": 1515,
+    "html_bytes": 1545,
     "scripts": 5,
     "stylesheets": 0,
     "images": 3
@@ -172,25 +174,32 @@
     "checked": 11,
     "found": 11,
     "external_skipped": 0,
+    "unreadable": 0,
     "broken": [],
+    "working": [
+     "/offer",
+     "/cart",
+     "/about"
+    ],
     "stopped_at_time_limit": false
    }
   },
   {
    "check": "latency",
    "status": "ok",
-   "summary": "median 6 ms over 3/3 runs (min 6, max 6)",
+   "summary": "median 9 ms over 3/3 runs (min 8, max 19)",
    "data": {
     "runs": 3,
     "ok_runs": 3,
-    "median_ms": 6,
-    "min_ms": 6,
-    "max_ms": 6
+    "median_ms": 9,
+    "min_ms": 8,
+    "max_ms": 19
    }
   }
  ],
+ "note": "Sample data: Demo Bakery, a fictional shop that SiteDoctor runs on this computer.",
  "changes": {
-  "since": "2026-12-19 10:04 UTC",
+  "since": "2026-12-23 00:19 UTC",
   "fixed": [
    {
     "key": "hsts",
@@ -240,7 +249,7 @@
    {
     "key": "links",
     "status": "warn",
-    "text": "1 of 11 links broken: /old-offer (404)"
+    "text": "1 of 12 links broken: /old-offer (404)"
    },
    {
     "key": "nosniff",

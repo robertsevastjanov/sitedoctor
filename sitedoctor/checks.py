@@ -10,7 +10,7 @@ import ssl
 import statistics
 import time
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from .safety import PUBLIC_ONLY, NetworkPolicy, UnsafeTarget
 
@@ -74,7 +74,8 @@ def check_tcp(host: str, port: int, timeout: float = 5, policy: NetworkPolicy = 
     except UnsafeTarget as exc:
         return Finding("tcp", "fail", f"not contacted: {exc}", {"blocked": True})
     except OSError as exc:
-        return Finding("tcp", "fail", f"cannot connect to {host}:{port} ({type(exc).__name__})", {"ms": _ms(start)})
+        return Finding("tcp", "fail", f"cannot connect to {host}:{port} ({type(exc).__name__})",
+                       {"ms": _ms(start), "error": type(exc).__name__})
     ms = _ms(start)
     return Finding("tcp", "ok", f"connected to {host}:{port} in {ms} ms", {"ms": ms})
 
@@ -87,11 +88,11 @@ def check_tls(host: str, port: int = 443, timeout: float = 5, context: ssl.SSLCo
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
                 cert, version, cipher = tls.getpeercert(), tls.version(), tls.cipher()[0]
     except ssl.SSLCertVerificationError as exc:
-        return Finding("tls", "fail", f"certificate not trusted: {exc.verify_message}")
+        return Finding("tls", "fail", f"certificate not trusted: {exc.verify_message}", {"error": type(exc).__name__})
     except UnsafeTarget as exc:
         return Finding("tls", "fail", f"not contacted: {exc}", {"blocked": True})
     except (ssl.SSLError, OSError) as exc:
-        return Finding("tls", "fail", f"TLS handshake failed ({type(exc).__name__})")
+        return Finding("tls", "fail", f"TLS handshake failed ({type(exc).__name__})", {"error": type(exc).__name__})
     days_left = int((ssl.cert_time_to_seconds(cert["notAfter"]) - (now or time.time())) // 86400)
     issuer = dict(x[0] for x in cert["issuer"])
     names = [v for k, v in cert.get("subjectAltName", ()) if k == "DNS"]
@@ -140,7 +141,8 @@ def _request(url: str, timeout: float, context: ssl.SSLContext | None = None,
         raise UnsafeTarget(f"refused address with an invalid port: {url[:200]!r}") from None
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
         raise UnsafeTarget(f"refused address {url[:200]!r} (only plain http/https, no user name)")
-    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    # Browsers percent-encode spaces and letters such as "ē"; http.client refuses them. "%" stays as it is.
+    path = quote((parts.path or "/") + (f"?{parts.query}" if parts.query else ""), safe="/%:=&?~#+!$,;'@()*[]|")
     if parts.scheme == "https":
         conn = _PinnedHTTPS(parts.hostname, port, policy, timeout, context or default_context())
     else:
@@ -192,10 +194,16 @@ def check_http(url: str, max_redirects: int = 5, timeout: float = 10,
             where = "redirect blocked" if chain else "not contacted"
             return Finding("http", "fail", f"{where}: {exc}", {"chain": chain, "blocked": True})
         except (OSError, http.client.HTTPException) as exc:
-            return Finding("http", "fail", f"request to {current} failed ({type(exc).__name__})", {"chain": chain})
+            return Finding("http", "fail", f"request to {current} failed ({type(exc).__name__})",
+                           {"chain": chain, "error": type(exc).__name__})
         chain.append({"url": current, "status": status, "location": headers.get("location")})
         if status in (301, 302, 303, 307, 308) and headers.get("location"):
-            current = urljoin(current, headers["location"])
+            try:
+                current = urljoin(current, headers["location"])
+                urlsplit(current)
+            except ValueError:  # such as "http://[": the site is broken, not the check
+                return Finding("http", "fail", f"{current} redirects to an address that cannot be read",
+                               {"chain": chain, "error": "BadLocation"})
             continue
         data = {"chain": chain, "final_url": current, "status": status, "headers": _redact(headers)}
         if "html" in headers.get("content-type", ""):

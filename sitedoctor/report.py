@@ -1,6 +1,8 @@
-"""Turn findings into Markdown, JSON or Prometheus text format."""
+"""Turn findings into Markdown, JSON, CSV or Prometheus text format, and read a JSON report back."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 from dataclasses import asdict
 
@@ -30,9 +32,10 @@ def _label(value: str) -> str:
     return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def to_markdown(target: str, findings: list[Finding], when: str, changes: dict | None = None) -> str:
-    lines = [f"# SiteDoctor report: {_md(target)}", "", f"Checked {when}. Overall: **{ICON[overall(findings)]}**", "",
-             "| Check | Result | Details |", "|---|---|---|"]
+def to_markdown(target: str, findings: list[Finding], when: str, changes: dict | None = None, note: str = "") -> str:
+    lines = [f"# SiteDoctor report: {_md(target)}", "", f"Checked {_md(when)}. Overall: **{ICON[overall(findings)]}**", ""]
+    lines += [_md(note), ""] if note else []
+    lines += ["| Check | Result | Details |", "|---|---|---|"]
     lines += [f"| {f.check} | {ICON[f.status]} | {_md(f.summary)} |" for f in findings]
     details = [(f, i) for f in findings for i in (f.data or {}).get("issues", [])]
     if details:
@@ -50,11 +53,67 @@ def to_markdown(target: str, findings: list[Finding], when: str, changes: dict |
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def to_json(target: str, findings: list[Finding], when: str, changes: dict | None = None) -> str:
+def to_json(target: str, findings: list[Finding], when: str, changes: dict | None = None, note: str = "") -> str:
     out = {"target": target, "checked": when, "overall": overall(findings), "findings": [asdict(f) for f in findings]}
+    if note:
+        out["note"] = note
     if changes:
         out["changes"] = changes
     return json.dumps(out, indent=1, ensure_ascii=False)
+
+
+def read_json(data) -> dict:
+    """Check a report that comes back from a browser or a file before anything is built from it: only the known
+    fields are kept. Raises ValueError with a sentence a person can act on."""
+    def bad():
+        return ValueError("this is not a SiteDoctor JSON report")
+
+    def text(value, limit=2000):
+        if not isinstance(value, str):
+            raise bad()
+        return value[:limit]
+
+    if not isinstance(data, dict) or not isinstance(data.get("findings"), list) or not data["findings"]:
+        raise bad()
+    findings = []
+    for f in data["findings"][:100]:
+        if not isinstance(f, dict) or f.get("status") not in ORDER or not isinstance(f.get("data") or {}, dict):
+            raise bad()
+        extra = dict(f.get("data") or {})
+        issues = extra.get("issues")
+        if issues is not None:
+            if not isinstance(issues, list):
+                raise bad()
+            clean = []
+            for i in issues[:100]:
+                if not isinstance(i, dict) or i.get("status") not in ORDER or not isinstance(i.get("examples") or [], list):
+                    raise bad()
+                clean.append({"code": text(i.get("code"), 100), "status": i["status"], "text": text(i.get("text"))})
+                if i.get("examples"):
+                    clean[-1]["examples"] = [str(x)[:200] for x in i["examples"][:20]]
+                if isinstance(i.get("more"), int):
+                    clean[-1]["more"] = i["more"]
+            extra["issues"] = clean
+        findings.append({"check": text(f.get("check"), 100), "status": f["status"], "summary": text(f.get("summary")), "data": extra})
+    return {"target": text(data.get("target")), "checked": text(data.get("checked") or "", 100),
+            "note": text(data.get("note") or "", 200), "findings": findings}
+
+
+def _cell(value) -> str:
+    """A spreadsheet runs a cell that starts like a formula; the text comes from the site, so it is defused."""
+    value = str(value)
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+def to_csv(target: str, rows: list[dict], when: str) -> str:
+    """One line per problem (rows from `advice.rows`), for a spreadsheet or a ticket system."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["no", "severity", "stage", "problem", "where", "evidence", "what to change", "follows from", "key", "address", "checked"])
+    for n, r in enumerate(rows, 1):
+        w.writerow([n] + [_cell(x) for x in (ICON[r["status"]], r["stage"], r["title"], r["where"], r["evidence"], r["change"],
+                                             (r["follows"] or {}).get("title", ""), r["key"], target, when)])
+    return out.getvalue()
 
 
 def to_prometheus(target: str, findings: list[Finding]) -> str:

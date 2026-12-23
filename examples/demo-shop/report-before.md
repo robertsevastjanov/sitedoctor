@@ -1,12 +1,14 @@
-# SiteDoctor report: https://localhost:56991/
+# SiteDoctor report: https://localhost:59206/
 
-Checked 2026-12-19 10:04 UTC. Overall: **FAIL**
+Checked 2026-12-23 00:19 UTC. Overall: **FAIL**
+
+Sample data: Demo Bakery, a fictional shop that SiteDoctor runs on this computer.
 
 | Check | Result | Details |
 |---|---|---|
 | dns | OK | localhost → 127.0.0.1, ::1 |
-| tcp | OK | connected to localhost:56991 in 1 ms |
-| tls | OK | TLSv1.3, issuer SiteDoctor Test, expires in 199 days |
+| tcp | OK | connected to localhost:59206 in 0 ms |
+| tls | OK | TLSv1.3, issuer Demo Bakery sample, expires in 199 days |
 | http | OK | 200 |
 | hsts | FAIL | Strict-Transport-Security missing: browsers may still try plain HTTP |
 | csp | WARN | Content-Security-Policy missing: no second line of defence against XSS |
@@ -19,8 +21,8 @@ Checked 2026-12-19 10:04 UTC. Overall: **FAIL**
 | access | WARN | &lt;html&gt; has no lang: screen readers have to guess the language (WCAG 3.1.1); 3 image(s) without alt text (WCAG 1.1.1); 3 more |
 | forms | WARN | a form with a password uses GET: the password ends up in the address and in server logs |
 | weight | WARN | HTML 1 KB · 5 scripts · 0 stylesheets · 3 images; 5 script(s) in &lt;head&gt; without async or defer delay the first paint |
-| links | WARN | 1 of 11 links broken: /old-offer (404) |
-| latency | OK | median 5 ms over 3/3 runs (min 5, max 5) |
+| links | WARN | 1 of 12 links broken: /old-offer (404) |
+| latency | OK | median 13 ms over 3/3 runs (min 9, max 14) |
 
 ## Page details
 
@@ -33,5 +35,5 @@ Checked 2026-12-19 10:04 UTC. Overall: **FAIL**
 - WARN 4 form field(s) without a label (WCAG 1.3.1); a placeholder is not a label (for example: q, user, password, email)
 - WARN 2 link(s) or button(s) without readable text (WCAG 2.4.4) (for example: /, /cart)
 - WARN the viewport blocks zooming: people who need larger text cannot zoom (WCAG 1.4.4)
-- WARN a form with a password uses GET: the password ends up in the address and in server logs
+- WARN a form with a password uses GET: the password ends up in the address and in server logs (for example: /login)
 - WARN 5 script(s) in &lt;head&gt; without async or defer delay the first paint (for example: /js/jquery.js, /js/slider.js, /js/cart.js, /js/analytics-placeholder.js, /js/chat.js)

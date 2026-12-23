@@ -1,6 +1,10 @@
+import csv
+import io
 import json
 
-from sitedoctor import report
+import pytest
+
+from sitedoctor import advice, cli, report
 from sitedoctor.checks import Finding
 from sitedoctor.headers import analyse_headers
 
@@ -58,3 +62,43 @@ def test_diagnose_skips_latency_when_http_fails(http_base):
     from sitedoctor import cli
     checks_run = [f.check for f in cli.diagnose(http_base + "/missing", runs=3, allow_private=True)]
     assert "http" in checks_run and "latency" not in checks_run
+
+
+def saved(**more):
+    return {"target": "https://site.lv/", "checked": "2026-12-23 10:00 UTC", "findings": [
+        {"check": "hsts", "status": "fail", "summary": "missing", "data": {}},
+        {"check": "seo", "status": "warn", "summary": "1", "data": {"issues": [{"code": "seo.noindex", "status": "warn", "text": "t"}]}}], **more}
+
+
+def test_a_report_read_back_is_the_same():
+    data = json.loads(report.to_json("https://site.lv/", [Finding("dns", "ok", "found", {"ipv4": ["93.184.216.34"]})], "now", note="Sample data"))
+    again = report.read_json(data)
+    assert again["findings"] == data["findings"] and (again["target"], again["checked"], again["note"]) == ("https://site.lv/", "now", "Sample data")
+    assert set(report.read_json({**saved(), "extra": "dropped"})) == {"target", "checked", "note", "findings"}
+
+
+@pytest.mark.parametrize("data", [
+    None, [], "text", {}, {"a": 1}, {"target": "x", "findings": []}, {"target": 5, "findings": saved()["findings"]},
+    saved(findings=[{"check": "x", "status": "great", "summary": "s"}]), saved(findings=[{"check": "x", "status": "ok"}]),
+    saved(findings=[{"check": "x", "status": "ok", "summary": "s", "data": [1]}]),
+    saved(findings=[{"check": "seo", "status": "ok", "summary": "s", "data": {"issues": "many"}}]),
+    saved(findings=[{"check": "seo", "status": "ok", "summary": "s", "data": {"issues": [{"code": "a"}]}}])])
+def test_other_files_are_refused_with_a_sentence(data):
+    with pytest.raises(ValueError, match="not a SiteDoctor JSON report"):
+        report.read_json(data)
+
+
+def test_csv_has_one_line_per_problem_and_no_formulas():
+    evil = saved()
+    evil["findings"].append({"check": "disclosure", "status": "warn", "summary": "=HYPERLINK(1)", "data": {}})
+    evil["findings"].append({"check": "future", "status": "warn", "summary": "=1+1", "data": {}})
+    lines = list(csv.reader(io.StringIO(report.to_csv("@target", advice.rows(evil), "now"))))
+    assert len(lines) == 5 and lines[0][:4] == ["no", "severity", "stage", "problem"] and [x[0] for x in lines[1:]] == ["1", "2", "3", "4"]
+    assert not [cell for line in lines for cell in line if cell[:1] in ("=", "+", "-", "@")]
+
+
+def test_command_line_writes_csv(tmp_path, http_base):
+    out = tmp_path / "problems.csv"
+    code = cli.main([http_base + "/bare", "--allow-private", "--runs", "1", "--csv", str(out)])
+    text = out.read_text(encoding="utf-8-sig")
+    assert code == 1 and "Content-Security-Policy" in text and text.startswith("no,severity,")

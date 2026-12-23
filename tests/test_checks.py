@@ -77,3 +77,24 @@ def test_https_request_through_tls(tls_long):
 def test_trust_store_is_found():
     # Without a CA bundle every HTTPS site looks broken (a false alarm seen on 2026-12-15).
     assert checks.trust_store() is not None
+
+
+def test_failures_name_the_kind_of_error(http_base, tls_long):
+    port, _ = tls_long
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        free = s.getsockname()[1]
+    assert checks.check_tcp("127.0.0.1", free, timeout=1, policy=LOCAL).data["error"] == "ConnectionRefusedError"
+    assert checks.check_tls("localhost", port, policy=LOCAL).data["error"] == "SSLCertVerificationError"
+    assert checks.check_http(http_base + "/drip-headers", timeout=1, policy=LOCAL).data["error"] == "TimeoutError"
+
+
+def test_unreadable_redirect_is_a_result_not_an_exception(monkeypatch):
+    monkeypatch.setattr(checks, "_request", lambda *a, **k: (302, {"location": "http://["}, b""))
+    f = checks.check_http("https://site.lv/")
+    assert f.status == "fail" and "cannot be read" in f.summary and f.data["error"] == "BadLocation"
+
+
+def test_address_with_letters_outside_ascii(http_base):
+    f = checks.check_http(http_base + "/\u0113dieni kafija", policy=LOCAL)
+    assert f.data["status"] == 404  # the server was asked; before, the request ended with UnicodeEncodeError

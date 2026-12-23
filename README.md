@@ -5,7 +5,7 @@ A local website diagnostic tool. You give it an address; it follows the request 
 where it fails, why that matters, and what to fix. It runs on your own computer and contacts only the site you
 enter. Two runs can be compared, so a repair shows up as a list of fixed problems.
 
-![Result for a working site with one warning](examples/screenshots/2026-12-16-desktop-warning.jpg)
+![A broken link on the sample shop, and the proposed address after a real test](examples/screenshots/2026-12-23-desktop-paths.png)
 
 ## Quick start
 
@@ -16,13 +16,33 @@ Python 3.11 or newer. No packages are needed to run it.
     python3 -m sitedoctor serve              # open http://127.0.0.1:8765
     python3 -m sitedoctor example.com        # the same checks in the terminal
 
+No address at hand? Press **Try sample** on the page: SiteDoctor checks a fictional shop with 17 planted problems
+that it serves itself, so this works without internet. Everything from it is marked "Sample data".
+
 Command line options:
 
-    python3 -m sitedoctor example.com --runs 7 --md report.md --json report.json --prom report.prom
+    python3 -m sitedoctor example.com --runs 7 --md report.md --json report.json --csv problems.csv --prom report.prom
     python3 -m sitedoctor http://192.168.1.10 --allow-private    # a server on your own network
 
 Exit code 0 means no problems, 1 warnings, 2 a failure, so the command can run from cron or CI.
 `--prom` writes the Prometheus text format for node_exporter's textfile collector.
+
+## The page, step by step
+
+1. **Check**: seven stages from the name to the speed, each one filled in when its real check ends. Cancel stops the
+   run, and the site gets no further request.
+2. **Problems**: one table, the cause first and what follows from it below. Filter, arrow keys, evidence for each row.
+3. **Paths**: what happens now and what should happen. Ready text for nginx, Apache, `_headers` or the HTML. For a
+   broken link SiteDoctor proposes the most similar working address of the same page; **Test path** really requests
+   it. A solid line was requested, a dashed line is only a proposal.
+4. **Compare**: check again and see what is fixed, new and still open.
+5. **Report**: Markdown, JSON and CSV files, and a sheet for printing.
+
+The fragment of the page is drawn from its own title, heading and link texts. It is not a screenshot.
+
+![The problems of the sample shop](examples/screenshots/2026-12-23-desktop-problems.png)
+
+<img src="examples/screenshots/2026-12-23-phone-paths.png" width="260" alt="The tested path on a phone, 390 px wide">
 
 ## What it checks
 
@@ -71,11 +91,9 @@ broken" are the same open problem. A report for another address is refused.
 serves [examples/demo-shop/before](examples/demo-shop/before/index.html) and
 [after](examples/demo-shop/after/index.html) on the same local HTTPS address, runs the real checks on both and
 writes [report-before.md](examples/demo-shop/report-before.md) and
-[report-after.md](examples/demo-shop/report-after.md). Result on 2026-12-19: 17 problems before, 16 fixed, 0 new,
+[report-after.md](examples/demo-shop/report-after.md). Result on 2026-12-23: 17 problems before, 16 fixed, 0 new,
 1 still open (one image was left without alt text on purpose, so the "still open" list is not empty).
-The shop is invented; it is not a real business.
-
-![Page step on the demo shop over plain HTTP](examples/screenshots/2026-12-19-desktop-page-details.png)
+The shop is invented; it is not a real business. It is the same shop as behind **Try sample**.
 
 ## How it works
 
@@ -97,8 +115,9 @@ flowchart LR
       L
       LT
     end
-    LT --> O1[CLI: Markdown, JSON, Prometheus]
+    LT --> O1[CLI: Markdown, JSON, CSV, Prometheus]
     LT --> O2[web.py: JSON lines to the browser page]
+    O2 --> A[advice.py: problems, cause first, text to copy]
 ```
 
 - `sitedoctor/cli.py` `iter_diagnose()` is a generator. It yields each finding as soon as it is known, so the
@@ -107,12 +126,16 @@ flowchart LR
   (check, status, summary, data) instead of raising.
 - `sitedoctor/safety.py` URL validation and the network policy (which addresses may be contacted).
 - `sitedoctor/headers.py` header rules, based on the MDN HTTP Observatory and OWASP Secure Headers guidance.
-- `sitedoctor/links.py` parses the page with `html.parser` and checks same-site links within a time budget.
+- `sitedoctor/links.py` parses the page with `html.parser`, checks same-site links within a time budget, proposes
+  the most similar working link and tests one proposed path.
 - `sitedoctor/page.py` page checks in one `html.parser` pass over the downloaded HTML (0.3).
 - `sitedoctor/history.py` compares two JSON reports by stable keys (0.3).
-- `sitedoctor/report.py` Markdown, JSON and Prometheus output with escaping of site-controlled text.
-- `sitedoctor/web.py` and `static/index.html` the local web page: one input, the request path drawn as seven
-  steps, plain explanation first and raw evidence behind a toggle. No framework and no build step.
+- `sitedoctor/advice.py` one row per problem: stage, evidence, reason, change and the exact text to copy.
+- `sitedoctor/sample.py` the sample shop and its own network rule.
+- `sitedoctor/report.py` Markdown, JSON, CSV and Prometheus output with escaping of site-controlled text, and the
+  reader for saved JSON reports.
+- `sitedoctor/web.py` and `static/` the local web page (`index.html`, `app.css`, `app.js`). No framework and no
+  build step.
 
 ## Security model
 
@@ -130,8 +153,12 @@ to reach, and showing untrusted text from a website.
 - Each request has a wall-clock deadline (a server that sends one byte every few seconds is cut off), the
   body read is capped at 1 MB, links and latency have time budgets, and the web page runs at most two
   diagnoses at a time.
-- Text from the site is escaped in the page, in Markdown tables and in Prometheus labels. `Set-Cookie` values
-  are not copied into reports. Nothing is logged.
+- The page builds text nodes only, runs no inline script (`script-src 'self'`) and loads nothing from elsewhere.
+  Text from the site is also escaped in Markdown tables, Prometheus labels and CSV cells. `Set-Cookie` values are
+  not copied into reports. Nothing is logged; the last result stays in the browser tab until it is closed.
+- **Try sample** takes no address. Its own rule reaches the one port of the sample shop and nothing else. An address
+  that a person types is refused when it is private, also the address of the sample.
+- **Test path** accepts only a path on the checked site and follows the same rules as every other request.
 
 An independent review of version 0.2.0 on 2026-12-16 found eight issues (four medium, four low); all were
 fixed in 0.2.1 and each has a regression test in `tests/test_safety.py` or `tests/test_web.py`. That is a
@@ -143,15 +170,17 @@ review, not a certification. Details and remaining limits: [docs/SECURITY.md](do
     .venv/bin/pip install -r requirements-dev.txt
     .venv/bin/python -m pytest
 
-94 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
+184 tests, no internet needed. They start local HTTP and HTTPS servers with throw-away certificates made by
 `openssl`, so `openssl` must be on the PATH. They cover trusted, untrusted and expiring certificates,
 redirects and loops, 404, closed ports, DNS failure, broken links, private-address refusal, redirects into
 the private network, slow servers, hostile header values, origin checks, the concurrency limit, each page rule
-(including the cases that must not be reported) and the comparison of two runs.
+(including the cases that must not be reported), the comparison of two runs, the text for every problem, the sample
+shop, the path test, saved reports and Cancel.
 
-A browser check of the Page step at 1280 and 390 px (needs the two local servers named at the top of the file):
+The whole workflow in a real browser (Chromium) at 1440x900 and 390x844, 166 checks: keyboard, copied text,
+downloads, print view, error states, no sideways scroll. It starts its own local servers:
 
-    PLAYWRIGHT=/path/to/node_modules/playwright node tests/e2e/page_checks.cjs examples/screenshots
+    PLAYWRIGHT=/path/to/node_modules/playwright PYTHON=.venv/bin/python node tests/e2e/workflow.cjs
 
 ## Benchmark
 
@@ -180,17 +209,19 @@ tool does what it was designed to do. It does not mean it finds every real-world
   not seen.
 - Latency is measured from your machine only. It is not an uptime monitor.
 - Header rules are common recommendations, not a security audit.
-- English interface only. Not yet tested on Windows or with a screen reader.
+- A proposed address is the most similar one on the page: a guess to test, and a person decides if it is right.
+- English interface only. The page was tested in Chromium; not yet in Safari or Firefox, on Windows or with a screen
+  reader.
 
 ## Roadmap
 
-1. Root cause: one sentence that names the most likely cause when several steps fail.
-2. Fix guide: concrete configuration examples for nginx, Apache and Netlify for each finding.
-3. Evidence mode: a report you can hand to a client or a hosting provider.
-4. Harder benchmark scenarios written by someone other than the author.
-5. Page checks on real sites, with every warning sorted into true and false alarm (exercise 17).
+1. Root cause: more relations between problems (now: certificate and server answer, plain HTTP and password forms,
+   content security policy and framing).
+2. Harder benchmark scenarios written by someone other than the author.
+3. Page checks on real sites, with every warning sorted into true and false alarm (exercise 17).
 
-Done in 0.3: compare two runs (was "time machine").
+Done in 0.3: compare two runs (was "time machine"). Done after 0.3.0, not released yet: the working screens, text to
+copy for each problem, a message to the hosting provider and a sheet for printing.
 
 ## Dependencies
 

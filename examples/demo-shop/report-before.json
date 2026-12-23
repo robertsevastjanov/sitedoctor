@@ -1,6 +1,6 @@
 {
- "target": "https://localhost:56991/",
- "checked": "2026-12-19 10:04 UTC",
+ "target": "https://localhost:59206/",
+ "checked": "2026-12-23 00:19 UTC",
  "overall": "fail",
  "findings": [
   {
@@ -20,21 +20,21 @@
   {
    "check": "tcp",
    "status": "ok",
-   "summary": "connected to localhost:56991 in 1 ms",
+   "summary": "connected to localhost:59206 in 0 ms",
    "data": {
-    "ms": 1
+    "ms": 0
    }
   },
   {
    "check": "tls",
    "status": "ok",
-   "summary": "TLSv1.3, issuer SiteDoctor Test, expires in 199 days",
+   "summary": "TLSv1.3, issuer Demo Bakery sample, expires in 199 days",
    "data": {
     "version": "TLSv1.3",
     "cipher": "TLS_AES_256_GCM_SHA384",
     "days_left": 199,
-    "not_after": "Jul  7 10:04:41 2027 GMT",
-    "issuer": "SiteDoctor Test",
+    "not_after": "Jul 11 00:19:19 2027 GMT",
+    "issuer": "Demo Bakery sample",
     "names": [
      "localhost"
     ]
@@ -47,19 +47,19 @@
    "data": {
     "chain": [
      {
-      "url": "https://localhost:56991/",
+      "url": "https://localhost:59206/",
       "status": 200,
       "location": null
      }
     ],
-    "final_url": "https://localhost:56991/",
+    "final_url": "https://localhost:59206/",
     "status": 200,
     "headers": {
      "server": "BaseHTTP/0.6 Python/3.14.0",
-     "date": "Sat, 19 Dec 2026 10:04:41 GMT",
+     "date": "Wed, 23 Dec 2026 00:19:19 GMT",
      "content-type": "text/html; charset=utf-8",
      "x-powered-by": "PHP/7.4.3",
-     "content-length": "1197"
+     "content-length": "1227"
     }
    }
   },
@@ -124,6 +124,7 @@
     "title": "",
     "description_chars": 0,
     "h1": 2,
+    "h1_text": "Demo Bakery",
     "robots": "noindex",
     "issues": [
      {
@@ -156,6 +157,7 @@
    "data": {
     "images": 3,
     "fields": 4,
+    "viewport": "width=device-width, initial-scale=1, maximum-scale=1",
     "note": "static checks of one page, not a WCAG audit",
     "issues": [
      {
@@ -212,7 +214,10 @@
      {
       "code": "forms.password_get",
       "status": "warn",
-      "text": "a form with a password uses GET: the password ends up in the address and in server logs"
+      "text": "a form with a password uses GET: the password ends up in the address and in server logs",
+      "examples": [
+       "/login"
+      ]
      }
     ]
    }
@@ -222,7 +227,7 @@
    "status": "warn",
    "summary": "HTML 1 KB · 5 scripts · 0 stylesheets · 3 images; 5 script(s) in <head> without async or defer delay the first paint",
    "data": {
-    "html_bytes": 1197,
+    "html_bytes": 1227,
     "scripts": 5,
     "stylesheets": 0,
     "images": 3,
@@ -245,16 +250,31 @@
   {
    "check": "links",
    "status": "warn",
-   "summary": "1 of 11 links broken: /old-offer (404)",
+   "summary": "1 of 12 links broken: /old-offer (404)",
    "data": {
-    "checked": 11,
-    "found": 11,
+    "checked": 12,
+    "found": 12,
     "external_skipped": 0,
+    "unreadable": 0,
     "broken": [
      {
-      "url": "https://localhost:56991/old-offer",
-      "status": 404
+      "tag": "a",
+      "ref": "/old-offer",
+      "text": "Christmas offer",
+      "url": "https://localhost:59206/old-offer",
+      "status": 404,
+      "proposal": {
+       "url": "https://localhost:59206/offer",
+       "path": "/offer",
+       "text": "Offers",
+       "alike": 0.75
+      }
      }
+    ],
+    "working": [
+     "/offer",
+     "/cart",
+     "/about"
     ],
     "stopped_at_time_limit": false
    }
@@ -262,14 +282,15 @@
   {
    "check": "latency",
    "status": "ok",
-   "summary": "median 5 ms over 3/3 runs (min 5, max 5)",
+   "summary": "median 13 ms over 3/3 runs (min 9, max 14)",
    "data": {
     "runs": 3,
     "ok_runs": 3,
-    "median_ms": 5,
-    "min_ms": 5,
-    "max_ms": 5
+    "median_ms": 13,
+    "min_ms": 9,
+    "max_ms": 14
    }
   }
- ]
+ ],
+ "note": "Sample data: Demo Bakery, a fictional shop that SiteDoctor runs on this computer."
 }
