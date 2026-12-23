@@ -4,9 +4,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from dataclasses import asdict
 
 from .checks import ORDER, Finding
+from .safety import MAX_URL
 
 ICON = {"ok": "OK", "info": "info", "warn": "WARN", "fail": "FAIL"}
 
@@ -36,7 +38,7 @@ def to_markdown(target: str, findings: list[Finding], when: str, changes: dict |
     lines = [f"# SiteDoctor report: {_md(target)}", "", f"Checked {_md(when)}. Overall: **{ICON[overall(findings)]}**", ""]
     lines += [_md(note), ""] if note else []
     lines += ["| Check | Result | Details |", "|---|---|---|"]
-    lines += [f"| {f.check} | {ICON[f.status]} | {_md(f.summary)} |" for f in findings]
+    lines += [f"| {_md(f.check)} | {ICON[f.status]} | {_md(f.summary)} |" for f in findings]
     details = [(f, i) for f in findings for i in (f.data or {}).get("issues", [])]
     if details:
         lines += ["", "## Page details", ""]
@@ -62,6 +64,24 @@ def to_json(target: str, findings: list[Finding], when: str, changes: dict | Non
     return json.dumps(out, indent=1, ensure_ascii=False)
 
 
+def _link(item: dict) -> dict:
+    """A link of a saved report: known fields of the right kind, nothing else."""
+    out = {k: item[k][:MAX_URL] for k in ("url", "ref", "path", "text") if isinstance(item.get(k), str)}
+    if "tag" in item:
+        out["tag"] = item["tag"] if item["tag"] in ("a", "img", "script", "link", "iframe", "source") else "a"
+    if isinstance(item.get("status"), (int, str)):
+        out["status"] = item["status"] if isinstance(item["status"], int) else item["status"][:100]
+    if isinstance(item.get("alike"), (int, float)):
+        out["alike"] = item["alike"]
+    if isinstance(item.get("proposal"), dict) and isinstance(item["proposal"].get("path"), str):
+        proposal = _link(item["proposal"] | {"proposal": None})
+        out["proposal"] = {k: v for k, v in proposal.items() if k != "tag"}
+    return out
+
+
+CHECK_NAME = re.compile(r"[a-z][a-z0-9_.-]{0,59}")
+
+
 def read_json(data) -> dict:
     """Check a report that comes back from a browser or a file before anything is built from it: only the known
     fields are kept. Raises ValueError with a sentence a person can act on."""
@@ -79,6 +99,8 @@ def read_json(data) -> dict:
     for f in data["findings"][:100]:
         if not isinstance(f, dict) or f.get("status") not in ORDER or not isinstance(f.get("data") or {}, dict):
             raise bad()
+        if not CHECK_NAME.fullmatch(text(f.get("check"), 100)):
+            raise bad()
         extra = dict(f.get("data") or {})
         issues = extra.get("issues")
         if issues is not None:
@@ -94,15 +116,24 @@ def read_json(data) -> dict:
                 if isinstance(i.get("more"), int):
                     clean[-1]["more"] = i["more"]
             extra["issues"] = clean
+        for key in ("broken", "working"):
+            if key in extra:
+                if not isinstance(extra[key], list):
+                    raise ValueError("this report has been changed and cannot be read")
+                extra[key] = [_link(x) for x in extra[key][:200] if isinstance(x, dict)]
         findings.append({"check": text(f.get("check"), 100), "status": f["status"], "summary": text(f.get("summary")), "data": extra})
     return {"target": text(data.get("target")), "checked": text(data.get("checked") or "", 100),
             "note": text(data.get("note") or "", 200), "findings": findings}
 
 
+# where a cell can start: the text itself, and after a semicolon or a tab, because a spreadsheet set to another
+# language splits this file there; the blanks and quotes in between do not stop a formula
+FORMULA = re.compile(r"""(^|[;\t\r\n])([\s"]*)(?=[=+\-@\uff1d\uff0b\uff0d\uff20])""")
+
+
 def _cell(value) -> str:
     """A spreadsheet runs a cell that starts like a formula; the text comes from the site, so it is defused."""
-    value = str(value)
-    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+    return FORMULA.sub(r"\1\2'", str(value))
 
 
 def to_csv(target: str, rows: list[dict], when: str) -> str:

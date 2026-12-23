@@ -97,6 +97,23 @@ def test_csv_has_one_line_per_problem_and_no_formulas():
     assert not [cell for line in lines for cell in line if cell[:1] in ("=", "+", "-", "@")]
 
 
+@pytest.mark.parametrize("evidence", ["x;=1+1;", "x; =1+1", 'x;"=1+1"', "x\t@SUM(1)", "a\r\n-1", " =1+1", "\uff1d1+1", "a, b;+1"])
+def test_no_formula_starts_after_another_separator(evidence):
+    evil = saved()
+    evil["findings"].append({"check": "future", "status": "warn", "summary": evidence, "data": {}})
+    text = report.to_csv("https://site.lv/", advice.rows(evil), "now")
+    for delimiter in ",;\t":
+        cells = [cell.strip(' "') for line in csv.reader(io.StringIO(text), delimiter=delimiter) for cell in line]
+        assert not [cell for cell in cells if cell[:1] in tuple("=+-@\uff1d")], (delimiter, cells)
+
+
+def test_a_check_name_from_a_file_cannot_carry_markup():
+    for name in ("<img src=x>", "a|b", "A", "", "x" * 80, "links\n"):
+        with pytest.raises(ValueError):
+            report.read_json(saved(findings=[{"check": name, "status": "ok", "summary": "s"}]))
+    assert "<b>" not in report.to_markdown("https://site.lv/", [Finding("<b>", "ok", "s")], "now")
+
+
 def test_command_line_writes_csv(tmp_path, http_base):
     out = tmp_path / "problems.csv"
     code = cli.main([http_base + "/bare", "--allow-private", "--runs", "1", "--csv", str(out)])

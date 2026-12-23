@@ -17,6 +17,7 @@ from .safety import MAX_URL, PUBLIC_ONLY, NetworkPolicy, normalise_url
 
 ATTRS = {"a": "href", "link": "href", "script": "src", "img": "src", "iframe": "src", "source": "src"}
 MAX_TEXT = 200
+COMPARED = 200  # characters of an address compared
 ALIKE = 0.6  # below this two addresses are too different for a proposal
 
 
@@ -63,6 +64,9 @@ def page_links(html: str, base_url: str) -> tuple[list[dict], int, int]:
         ref = item["ref"]
         if ref.startswith(("#", "mailto:", "tel:", "javascript:", "data:")):
             continue
+        if len(ref) > MAX_URL:
+            unreadable += 1
+            continue
         try:
             url = urldefrag(urljoin(base_url, ref))[0]
             u = urlsplit(url)
@@ -97,9 +101,13 @@ def closest(broken: dict, working: list[dict]) -> dict | None:
     confirm, so it says how alike the two are; None when nothing is close or the reference is not a link."""
     if broken["tag"] != "a":
         return None
-    path = path_of(broken["url"])
-    best = max(((SequenceMatcher(None, path, path_of(w["url"])).ratio(), w) for w in working), key=lambda x: x[0],
-               default=(0, None))
+    match, best = SequenceMatcher(None), (0, None)
+    match.set_seq2(path_of(broken["url"])[:COMPARED])
+    for w in working:
+        match.set_seq1(path_of(w["url"])[:COMPARED])
+        floor = max(best[0], ALIKE)
+        if match.real_quick_ratio() >= floor and match.quick_ratio() >= floor and match.ratio() > best[0]:
+            best = (match.ratio(), w)
     if best[0] < ALIKE:
         return None
     return {"url": best[1]["url"], "path": path_of(best[1]["url"]), "text": best[1]["text"], "alike": round(best[0], 2)}
@@ -122,8 +130,9 @@ def check_links(url: str, html: str, limit: int = 40, timeout: float = 5, contex
             broken.append({**link, "status": status})
         elif link["tag"] == "a":
             working.append(link)
-    for b in broken:
-        b["proposal"] = closest(b, working)
+    began = time.perf_counter()
+    for b in broken:  # comparing addresses has its own short limit: a page can be written to make it slow
+        b["proposal"] = closest(b, working) if time.perf_counter() - began < 2 else None
     data = {"checked": checked, "found": len(links), "external_skipped": external, "unreadable": unreadable,
             "broken": broken, "working": [{"path": path_of(w["url"]), "text": w["text"]} for w in working],
             "stopped_at_time_limit": checked < min(len(links), limit)}

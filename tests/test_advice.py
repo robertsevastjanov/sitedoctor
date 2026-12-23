@@ -80,3 +80,11 @@ def test_a_good_result_says_what_was_not_checked(http_base):
     stopped = advice.not_checked(ran("https://no-such-site.invalid/"))
     assert stopped[0].startswith("Everything after “Name”")
     assert any("1 link to other sites" in t for t in advice.not_checked(ran(http_base + "/site-broken-links")))
+
+
+def test_a_tag_from_a_saved_report_cannot_become_markup():
+    evil = report(("links", "warn", "1 broken", {"broken": [
+        {"url": "https://site.lv/x", "tag": "script src=//evil.example></script><b", "text": "t", "status": 404},
+        {"url": "https://site.lv/y", "tag": ["a"], "text": 5, "status": 404}], "working": []}))
+    text = __import__("json").dumps(advice.rows(read_json(evil)), default=str)
+    assert "evil.example" not in text and "<b" not in text

@@ -375,8 +375,8 @@ KIND = {"a": "Broken link", "img": "Missing picture", "script": "Missing script"
 
 
 def _tag(link: dict, address: str) -> str:
-    tag, text = link.get("tag", "a"), escape(link.get("text") or "")
-    if tag == "a":
+    tag, text = link.get("tag", "a"), escape(str(link.get("text") or ""))
+    if tag == "a" or tag not in KIND:  # a saved report can hold any word here
         return f'<a href="{_attr(address)}">{text or "[link text]"}</a>'
     return f'<{tag} {"href" if tag == "link" else "src"}="{_attr(address)}">'
 

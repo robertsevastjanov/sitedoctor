@@ -77,3 +77,15 @@ def test_path_test_refuses_private_addresses(http_base):
     assert not result["ok"] and result["status"] is None and result["blocked"]
     metadata = try_path(http_base + "/", "/to-metadata", policy=LOCAL_ALLOWED.__class__())  # and the default of the class
     assert not metadata["ok"] and metadata["blocked"]
+
+
+def test_addresses_written_to_be_slow_do_not_hold_the_check():
+    import time
+    from sitedoctor.links import page_links
+    from sitedoctor.safety import MAX_URL
+    assert page_links(f'<a href="/{"a" * (MAX_URL + 1)}">x</a>', "https://site.lv/") == ([], 0, 1)
+    working = [{"tag": "a", "url": "https://site.lv/" + "ab" * 900 + str(i), "text": ""} for i in range(40)]
+    began = time.perf_counter()
+    for i in range(40):
+        closest({"tag": "a", "url": "https://site.lv/" + "ba" * 900 + str(i)}, working)
+    assert time.perf_counter() - began < 10
